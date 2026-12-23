@@ -6,7 +6,23 @@
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run",
-    "test:coverage": "vitest run --coverage"
+    "test:coverage": "vitest run --coverage",
+    "catalog": "tsx src/catalog/run.ts",
+    "catalog:fetch-live": "tsx src/catalog/fetch-live.ts",
+    "aggregate": "tsx src/aggregate/run.ts",
+    "sitedata": "tsx src/sitedata/run.ts",
+    "og": "tsx src/og/run.ts",
+    "headers": "tsx src/publish/headers.ts",
+    "sign": "tsx src/publish/sign.ts",
+    "check-dist": "tsx src/publish/check-dist.ts",
+    "verify-live": "tsx src/publish/verify-live.ts",
+    "budget-guard": "tsx src/publish/budget-guard.ts",
+    "retention": "tsx src/ops/retention.ts",
+    "monitor": "tsx src/ops/monitor.ts",
+    "weekly-export": "tsx src/aggregate/weekly-export.ts",
+    "keys:generate": "tsx src/keys/generate.ts",
+    "admin:moderate": "tsx src/admin/moderate.ts",
+    "admin:pause": "tsx src/admin/pause.ts"
   },
   "dependencies": {
     "@keeprate/protocol": "workspace:*",
