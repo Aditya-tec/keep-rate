@@ -1,0 +1,241 @@
+name: publish
+
+# Spec 8.2. Three triggers: 2-hourly data refresh, code change on main, manual dispatch.
+on:
+  schedule:
+    - cron: '17 */2 * * *'
+  push:
+    branches: [main]
+    paths:
+      - 'apps/web/**'
+      - 'jobs/**'
+      - 'packages/protocol/**'
+      - 'config/origins.json'
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Environment to build and deploy
+        type: choice
+        options: [staging, production]
+        default: staging
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  # Keyed by trigger, so a code release waiting for its reviewer never blocks the 2-hourly data refresh.
+  group: publish-${{ github.event_name }}-${{ inputs.target || github.ref_name }}
+  cancel-in-progress: ${{ github.event_name == 'push' }}
+
+jobs:
+  refresh:
+    name: data refresh (production)
+    if: github.event_name == 'schedule' && vars.SCHEDULES_ENABLED == 'true'
+    environment: data-publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      actions: read
+      contents: read
+      issues: write
+    outputs:
+      monday: ${{ steps.day.outputs.monday }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - name: Note whether today is Monday (UTC)
+        id: day
+        run: |
+          if [ "$(date -u +%u)" = 1 ]; then echo monday=true; else echo monday=false; fi >> "$GITHUB_OUTPUT"
+      - name: Deploy-budget guard
+        id: guard
+        env:
+          CF_ACCOUNT_ID: ${{ vars.CF_ACCOUNT_ID }}
+          CF_TOKEN_PAGES: ${{ secrets.CF_TOKEN_PAGES }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: pnpm --filter @keeprate/jobs run budget-guard
+      - uses: ./.github/actions/build-site
+        if: steps.guard.outputs.proceed == 'true'
+        with:
+          kr-env: production
+          cf-account-id: ${{ vars.CF_ACCOUNT_ID }}
+          cf-d1-database-id: ${{ vars.CF_D1_DATABASE_ID }}
+          cf-token-d1-jobs: ${{ secrets.CF_TOKEN_D1_JOBS }}
+          signing-key: ${{ secrets.KR_SIGNING_KEY_CURRENT }}
+          github-token: ${{ github.token }}
+      - uses: ./.github/actions/deploy-site
+        if: steps.guard.outputs.proceed == 'true'
+        with:
+          kr-env: production
+          branch: main
+          cf-account-id: ${{ vars.CF_ACCOUNT_ID }}
+          cf-token-pages: ${{ secrets.CF_TOKEN_PAGES }}
+      - uses: ./.github/actions/ops-issue
+        if: failure()
+        with:
+          title: Publish failed
+          body: The scheduled data refresh failed. The previously published site is still live.
+          github-token: ${{ github.token }}
+
+  # Code change, job A: build with staging data and test dist locally. No deploy.
+  staging-e2e:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    environment: staging
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - uses: ./.github/actions/build-site
+        with:
+          kr-env: staging
+          cf-account-id: ${{ vars.CF_ACCOUNT_ID }}
+          cf-d1-database-id: ${{ vars.CF_D1_DATABASE_ID }}
+          cf-token-d1-jobs: ${{ secrets.CF_TOKEN_D1_JOBS }}
+          signing-key: ${{ secrets.KR_SIGNING_KEY_STAGING }}
+          github-token: ${{ github.token }}
+      - name: Install browsers
+        run: pnpm --filter @keeprate/web exec playwright install --with-deps chromium firefox webkit
+      - name: End-to-end tests against the local build
+        env:
+          KR_ENV: staging
+        run: pnpm --filter @keeprate/web run test:e2e
+
+  # Code change job B (after job A), or a manual production dispatch.
+  production:
+    needs: staging-e2e
+    if: >-
+      !cancelled() && github.ref == 'refs/heads/main' &&
+      ((github.event_name == 'push' && needs.staging-e2e.result == 'success') ||
+      (github.event_name == 'workflow_dispatch' && inputs.target == 'production'))
+    environment: production # required reviewer
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      actions: read
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - uses: ./.github/actions/build-site
+        with:
+          kr-env: production
+          cf-account-id: ${{ vars.CF_ACCOUNT_ID }}
+          cf-d1-database-id: ${{ vars.CF_D1_DATABASE_ID }}
+          cf-token-d1-jobs: ${{ secrets.CF_TOKEN_D1_JOBS }}
+          signing-key: ${{ secrets.KR_SIGNING_KEY_CURRENT }}
+          github-token: ${{ github.token }}
+      - uses: ./.github/actions/deploy-site
+        with:
+          kr-env: production
+          branch: main
+          cf-account-id: ${{ vars.CF_ACCOUNT_ID }}
+          cf-token-pages: ${{ secrets.CF_TOKEN_PAGES }}
+      - uses: ./.github/actions/ops-issue
+        if: failure()
+        with:
+          title: Publish failed
+          body: A production publish failed. Check which step failed before rerunning.
+          github-token: ${{ github.token }}
+
+  # Manual staging deploy, then end-to-end tests against the real Cloudflare edge.
+  staging-deploy:
+    if: github.event_name == 'workflow_dispatch' && inputs.target == 'staging'
+    environment: staging
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      actions: read
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - uses: ./.github/actions/build-site
+        with:
+          kr-env: staging
+          cf-account-id: ${{ vars.CF_ACCOUNT_ID }}
+          cf-d1-database-id: ${{ vars.CF_D1_DATABASE_ID }}
+          cf-token-d1-jobs: ${{ secrets.CF_TOKEN_D1_JOBS }}
+          signing-key: ${{ secrets.KR_SIGNING_KEY_STAGING }}
+          github-token: ${{ github.token }}
+      - uses: ./.github/actions/deploy-site
+        with:
+          kr-env: staging
+          branch: staging
+          cf-account-id: ${{ vars.CF_ACCOUNT_ID }}
+          cf-token-pages: ${{ secrets.CF_TOKEN_PAGES }}
+      - name: Install browsers
+        run: pnpm --filter @keeprate/web exec playwright install --with-deps chromium firefox webkit
+      - name: End-to-end tests against the staging site
+        env:
+          KR_ENV: staging
+        run: |
+          E2E_BASE_URL=$(node -p "require('./config/origins.json').staging.site")
+          export E2E_BASE_URL
+          pnpm --filter @keeprate/web run test:e2e
+      - uses: ./.github/actions/ops-issue
+        if: failure()
+        with:
+          title: Publish failed
+          body: A manual staging publish failed.
+          github-token: ${{ github.token }}
+
+  # Mondays, production only (spec 8.2 step 12). The only job with contents: write.
+  weekly-export:
+    needs: refresh
+    if: github.event_name == 'schedule' && needs.refresh.result == 'success' && needs.refresh.outputs.monday == 'true'
+    environment: data-publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+      - name: Check out the data branch
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          if git ls-remote --exit-code --heads origin data > /dev/null; then
+            git fetch --depth=1 origin data
+            git worktree add -B data "$RUNNER_TEMP/data-branch" FETCH_HEAD
+          else
+            git worktree add --orphan -b data "$RUNNER_TEMP/data-branch"
+          fi
+      - name: Export this ISO week once and push it
+        env:
+          CF_ACCOUNT_ID: ${{ vars.CF_ACCOUNT_ID }}
+          CF_D1_DATABASE_ID: ${{ vars.CF_D1_DATABASE_ID }}
+          CF_TOKEN_D1_JOBS: ${{ secrets.CF_TOKEN_D1_JOBS }}
+          KR_ENV: production
+        run: |
+          set -euo pipefail
+          week=$(date -u +%G-W%V)
+          branch_dir="$RUNNER_TEMP/data-branch"
+          if [ -f "$branch_dir/data/aggregates/$week.csv" ]; then
+            echo "$week is already exported"
+            exit 0
+          fi
+          pnpm --filter @keeprate/jobs run weekly-export
+          mkdir -p "$branch_dir/data"
+          cp -R data/. "$branch_dir/data/"
+          cd "$branch_dir"
+          git add data
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -m "chore(data): aggregates for $week"
+          git push origin data

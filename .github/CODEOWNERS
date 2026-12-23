@@ -1,0 +1,15 @@
+*                       @Aditya-tec
+
+# Security-sensitive paths (spec 11.3)
+/.github/               @Aditya-tec
+/catalog/               @Aditya-tec
+/apps/api/              @Aditya-tec
+/packages/protocol/     @Aditya-tec
+/jobs/keys/             @Aditya-tec
+
+# What users execute
+/.claude-plugin/        @Aditya-tec
+/plugin/                @Aditya-tec
+/skills/                @Aditya-tec
+/scripts/               @Aditya-tec
+/config/                @Aditya-tec

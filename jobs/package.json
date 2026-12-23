@@ -1,0 +1,20 @@
+{
+  "name": "@keeprate/jobs",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage"
+  },
+  "dependencies": {
+    "@keeprate/protocol": "workspace:*",
+    "@keeprate/testkit": "workspace:*"
+  },
+  "devDependencies": {
+    "@resvg/resvg-js": "2.6.2",
+    "satori": "0.67.1",
+    "yaml": "2.9.1"
+  }
+}

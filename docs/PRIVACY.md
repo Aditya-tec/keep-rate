@@ -1,0 +1,112 @@
+# Privacy
+
+Applies to the KeepRate CLI, Claude Code skill, website and API. Not affiliated with Anthropic.
+
+## The promise
+
+> **KeepRate's default command makes zero network requests.** Your transcripts, prompts, code, file paths, project names and private skill names never leave your computer.
+> If you choose `keeprate share`, you first see the exact anonymous snapshot that would be sent: public skill IDs from our catalog, whether you used each one in the last 30 days, rounded usage counts, and how many skills you have installed and used. We don't store IP addresses. From your IP we keep only a scrambled 16-bit "network bucket" (one of 65,536 values, re-keyed every quarter) that helps us spot fake-vote floods; it can't identify you or your network. You can see what we store with `keeprate whoami --remote` and delete it any time with `keeprate forget`.
+> Our host, Cloudflare, processes IP addresses to deliver traffic and block attacks, under its own privacy policy. KeepRate does not store them.
+
+The binary is called `keeprate`. With `npx` the commands above are `npx keeprate-cli share`,
+`npx keeprate-cli whoami --remote` and `npx keeprate-cli forget`.
+
+## What the CLI reads on your machine
+
+Read only. Nothing under `~/.claude` or in your projects is ever changed.
+
+| Source | What is used |
+|---|---|
+| Skill folders (`SKILL.md`) | Name, description and `when_to_use`, to build the inventory, fingerprints and token estimates. Descriptions are never printed or sent. |
+| `.claude.json` | Only the `skillUsage` key (use counts and last-used times). |
+| Claude Code settings files | Only the `skillOverrides` key. |
+| Transcripts from the last weeks | Only skill invocations, timestamps and which days had activity. In memory, never copied. |
+| Plugin metadata and the skills.sh lock file | Which repository a skill was installed from, and when. |
+
+## What the CLI writes
+
+Only these, plus a file you name with `--html`:
+
+- `<config>/keeprate/identity.json` (created only by `share`, permissions 0600 where the system supports them)
+- `<cache>/keeprate/` with the signed public data: `manifest.json`, `manifest.json.sig`, `catalog.json`,
+  `config.json`
+
+`<config>` is `$XDG_CONFIG_HOME` or `~/.config` (`%APPDATA%` on Windows). `<cache>` is `$XDG_CACHE_HOME` or
+`~/.cache` (`%LOCALAPPDATA%` on Windows).
+
+## Which commands use the network
+
+| Command | Network |
+|---|---|
+| `keeprate`, `report`, `doctor`, `privacy`, `whoami`, `forget --local-only` | none |
+| `share` | downloads public data from the site, then sends the snapshot to the API |
+| `whoami --remote`, `forget` | the API |
+
+There is no telemetry, update check or crash reporting.
+
+## What `share` sends
+
+You see the whole payload before anything is sent. It contains:
+
+- the payload version and client name and version;
+- the window (30 days), and rounded buckets for days of evidence and active days;
+- which data sources were found (a number);
+- totals: skills installed, eligible and used;
+- a rounded count of private or unknown skills, **with no names**;
+- for each public catalog skill: its catalog ID, whether it was used, a rounded use-count bucket, whether it
+  has been installed at least 14 days, and how it was matched.
+
+The request also carries your install secret in an `Authorization` header, so that only you can read or
+delete the snapshot, and a small proof of work.
+
+## What the server keeps
+
+| Data | Where | Retention | Purpose |
+|---|---|---|---|
+| Local analysis | Your machine's memory only | While the command runs | The report |
+| Identity secret | Your config directory | Until `forget` | Updating or deleting your own snapshot |
+| Snapshot: the payload fields above, `net_bucket`, contributor number, first and last update day, the minute of the last update (to throttle), client major.minor version, a hash of the skill set, and a peppered hash of your install secret | Cloudflare D1 | Latest only; deleted after 120 days without a new `share`, or on `forget` | Aggregates |
+| Aggregates (only for skills with at least 25 contributors) | Website and the `data` branch | Indefinitely, CC BY 4.0 | Leaderboard and open data |
+| Moderation log | The `data` branch | Indefinitely | Transparency |
+
+The server never stores your IP address, your secret, names of private skills, or anything from your
+transcripts. Request logging is off, including Cloudflare's Workers invocation logs. Rate limiting uses a keyed
+hash of the IP address that is not written to the database.
+
+Database backups and point-in-time recovery can hold a deleted snapshot for a short time: D1 keeps 7 days of
+history, and encrypted weekly backups (when enabled) are kept 30 days.
+
+## The website
+
+- No analytics, cookies, third-party JavaScript or web fonts.
+- A receipt link carries its data after `#`. Browsers never send that part to any server.
+- A public share link (`/c/…?i=…`) carries only whole numbers, never names. Unlike the fragment, the numbers
+  are part of the request to the host when someone opens it.
+- Cloudflare processes visitors' IP addresses to deliver the site and block attacks.
+
+## Your rights
+
+- **Access:** `whoami --remote` returns exactly what is stored.
+- **Erasure:** `forget` deletes the server copy, then the local identity.
+- **Objection:** do not run `share`. Everything else works without it.
+
+If you lose the identity file, the old snapshot can no longer be updated or deleted by you; it expires after
+120 days.
+
+## Skill authors
+
+Catalog entries come from public repositories. To opt out, open an issue; the repository is added to
+`catalog/blocklist.yaml` and removed within 72 hours.
+
+## Terms
+
+The code is MIT licensed. Published aggregate data is CC BY 4.0. Everything is provided without warranty.
+KeepRate is non-commercial and is not affiliated with or endorsed by Anthropic. It aims for data minimisation,
+purpose limitation, limited retention and user rights in the spirit of GDPR and India's DPDP Act, and does not
+claim formal compliance or certification.
+
+## Contact
+
+[GitHub issues](https://github.com/Aditya-tec/keeprate/issues) (public), or
+[private vulnerability reporting](https://github.com/Aditya-tec/keeprate/security/advisories/new) for anything
+sensitive.

@@ -1,0 +1,11 @@
+packages:
+  - "packages/*"
+  - "apps/*"
+  - "jobs"
+allowBuilds:
+  esbuild: true
+  workerd: true
+  sharp: true
+  "@resvg/resvg-js": true
+  "@biomejs/biome": true
+saveExact: true

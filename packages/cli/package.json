@@ -1,0 +1,47 @@
+{
+  "name": "keeprate-cli",
+  "version": "0.0.1",
+  "description": "See which installed Claude Code skills you actually use, and what the unused ones cost. Runs locally; nothing is uploaded unless you opt in.",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "keeprate": "dist/keeprate.mjs"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=20.11"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Aditya-tec/keeprate.git",
+    "directory": "packages/cli"
+  },
+  "homepage": "https://keeprate-app.pages.dev",
+  "keywords": [
+    "claude-code",
+    "skills",
+    "audit",
+    "privacy",
+    "cli"
+  ],
+  "scripts": {
+    "build": "node build.mjs",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage"
+  },
+  "devDependencies": {
+    "@keeprate/core": "workspace:*",
+    "@keeprate/protocol": "workspace:*",
+    "@keeprate/testkit": "workspace:*",
+    "esbuild": "0.28.2"
+  }
+}

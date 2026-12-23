@@ -1,0 +1,12 @@
+{
+  "name": "keeprate",
+  "owner": { "name": "Aditya Kalambe" },
+  "description": "KeepRate: see which installed Claude Code skills you actually use.",
+  "plugins": [
+    {
+      "name": "keeprate",
+      "source": "./plugin",
+      "description": "See which installed skills you actually use, and what the unused ones cost."
+    }
+  ]
+}

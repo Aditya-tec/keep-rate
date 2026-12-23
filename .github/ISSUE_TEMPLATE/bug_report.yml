@@ -1,0 +1,38 @@
+name: Bug report
+description: Something in the CLI, site or skill behaves wrongly.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **This tracker is public.** Never paste transcripts, prompts, `.claude.json`, settings files, tokens,
+        your KeepRate identity file or private skill names. Security problems go to
+        [private vulnerability reporting](https://github.com/Aditya-tec/keeprate/security/advisories/new).
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: The command you ran, or the page you were on.
+    validations:
+      required: true
+  - type: textarea
+    id: doctor
+    attributes:
+      label: Output of `npx keeprate-cli doctor --redacted`
+      description: Structure only (key names, types and counts, no values). Read it before pasting.
+      render: text
+    validations:
+      required: false
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      description: KeepRate, Claude Code, Node.js and operating system.
+    validations:
+      required: true

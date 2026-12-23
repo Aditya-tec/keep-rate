@@ -1,0 +1,7 @@
+{
+  "name": "keeprate",
+  "version": "1.0.0",
+  "description": "Skill keep-rate audit for Claude Code",
+  "author": { "name": "Aditya Kalambe" },
+  "license": "MIT"
+}

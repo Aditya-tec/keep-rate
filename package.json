@@ -1,0 +1,39 @@
+{
+  "name": "keeprate-monorepo",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@12.3.4",
+  "engines": {
+    "node": ">=20.11"
+  },
+  "scripts": {
+    "build": "pnpm -r --if-present build",
+    "typecheck": "pnpm -r --if-present typecheck",
+    "test": "pnpm -r --if-present test",
+    "test:coverage": "pnpm -r --if-present test:coverage",
+    "lint": "biome check .",
+    "format": "biome format --write .",
+    "check:sr": "node scripts/sr-checks.mjs",
+    "release:pin": "node scripts/release-pin.mjs",
+    "release:prepare": "node scripts/release-prepare.mjs",
+    "keys:generate": "pnpm --filter @keeprate/jobs run keys:generate",
+    "admin:moderate": "pnpm --filter @keeprate/jobs run admin:moderate",
+    "admin:pause": "pnpm --filter @keeprate/jobs run admin:pause"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.11",
+    "@types/node": "26.6.12",
+    "@vitest/coverage-v8": "5.1.2",
+    "fast-check": "5.0.1",
+    "tsx": "4.23.16",
+    "typescript": "7.1.2",
+    "vitest": "5.1.2"
+  },
+  "devEngines": {
+    "runtime": {
+      "name": "node",
+      "version": "26.x",
+      "onFail": "download"
+    }
+  }
+}

@@ -1,0 +1,7 @@
+#!/bin/sh
+# Secret scan of staged changes. Enable once per clone:  git config core.hooksPath .githooks
+if ! command -v gitleaks >/dev/null 2>&1; then
+  echo "pre-commit: gitleaks is not installed; skipping the local secret scan (CI still runs it)." >&2
+  exit 0
+fi
+exec gitleaks git --pre-commit --staged --redact --no-banner .

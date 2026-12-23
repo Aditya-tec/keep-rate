@@ -1,0 +1,46 @@
+name: Deploy the site to Cloudflare Pages
+description: Spec 8.2 steps 10-11 - Direct Upload of apps/web/dist, then live manifest verification.
+inputs:
+  kr-env:
+    description: production or staging.
+    required: true
+  branch:
+    description: Pages branch - main for production, staging for the staging alias.
+    required: true
+  cf-account-id:
+    description: Cloudflare account ID (not secret).
+    required: true
+  cf-token-pages:
+    description: Cloudflare API token with Pages edit permission.
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Upload to Pages
+      shell: bash
+      env:
+        CLOUDFLARE_API_TOKEN: ${{ inputs.cf-token-pages }}
+        CLOUDFLARE_ACCOUNT_ID: ${{ inputs.cf-account-id }}
+        BRANCH: ${{ inputs.branch }}
+      run: |
+        set -euo pipefail
+        # The Pages project name is the production hostname label, so config/origins.json stays the only source.
+        project=$(node -p "new URL(require('./config/origins.json').production.site).hostname.replace(/\.pages\.dev$/, '')")
+        # --cwd apps/web keeps the API Worker's wrangler.toml out of this Pages upload.
+        pnpm --filter @keeprate/api exec wrangler --cwd "$GITHUB_WORKSPACE/apps/web" pages deploy dist \
+          --project-name "$project" --branch "$BRANCH" --commit-hash "$GITHUB_SHA" --commit-dirty=true
+
+    - name: Verify the live manifest
+      shell: bash
+      env:
+        KR_ENV: ${{ inputs.kr-env }}
+      run: |
+        set -euo pipefail
+        EXPECT_GENERATED_AT=$(node -p "require('./apps/web/dist/data/v1/manifest.json').generatedAt")
+        export EXPECT_GENERATED_AT
+        for attempt in 1 2 3 4 5 6; do
+          if pnpm --filter @keeprate/jobs run verify-live; then exit 0; fi
+          echo "Attempt $attempt failed; waiting for the deployment to propagate"
+          sleep 20
+        done
+        exit 1

@@ -1,0 +1,17 @@
+node_modules/
+dist/
+coverage/
+.astro/
+.wrangler/
+.dev.vars
+*.tgz
+*.log
+.env
+.env.*
+test-results/
+playwright-report/
+.stryker-tmp/
+reports/
+/keeprate-secrets/
+*.pem
+*.key
