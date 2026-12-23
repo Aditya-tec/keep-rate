@@ -65,3 +65,21 @@ Worker agents do NOT run `git commit`; the lead commits after each wave.
 
 ## Runtime
 Run tools through pnpm (`pnpm exec`, `pnpm run`, `pnpm --filter … exec`): the root `devEngines.runtime` pins a project-local **Node 26** (wrangler needs ≥ 22.19; system Node is 22.16). Bare `node` is the system 22.16.
+
+## Testing gotchas
+- fast-check 5: `fc.assert(...)` returns a Promise. ALWAYS `await fc.assert(...)`, otherwise the property silently passes.
+- Run Vitest via pnpm so the project-local Node 26 is used.
+
+## Decisions after wave 1
+- ADR-018 PoW: launch with server `KR_POW_BITS=20` and `config.json powBits: 20` (range 16..28 per spec). The CLI solves with `node:crypto` `createHash` + midstate `.copy()` across `worker_threads` (min(4, cpus−1), at least 1), falling back to single-thread. Measured ~300k H/s/thread on the owner's laptop → 20 bits ≈ 1 s on 4 threads.
+- Sanitiser: allow Unicode combining marks (`\p{M}`) so Devanagari etc. render, capped at 2 consecutive marks per base character (anti-"Zalgo").
+- Site data shapes: `packages/protocol/src/sitedata.ts` (SiteStats, SiteDistribution, SkillPublicStats, SkillsShard, BadgesIndex, ShieldsEndpoint, LeaderboardData, SkillPageData).
+- Manifest `generatedAt` is ISO-8601 UTC.
+
+## Generated web assets (written by jobs, read by apps/web; all gitignored)
+- `apps/web/public/data/v1/` — catalog.json, catalog-ids.bloom, config.json, distribution.json, stats.json, skills/<2hex>.json, names/<2hex>.json, badges-index.json (manifest + sig are written into `apps/web/dist/data/v1/` by `sign` after the Astro build).
+- `apps/web/public/badge/<slug>.svg`, `apps/web/public/shields/<slug>.json` (slug contains `/` → nested dirs).
+- `apps/web/public/og/landing.png`, `og/leaderboard.png`, `og/c/<archetype>/<band>.png`, `og/s/<slug>.png` (1200×630).
+- `apps/web/src/generated/leaderboard.json` (LeaderboardData), `skill-pages.json` (SkillPageData[]), `site.json` ({ env, site, api, generatedAt }).
+- `apps/web/public/_headers` from `headers`.
+- `--fixture` mode (`sitedata --fixture`, `aggregate --fixture`) produces deterministic SYNTHETIC data (fixture catalog of ~300 fictional skills incl. XSS/ANSI hostile names, some published/unlocking/under_review), used by CI and web e2e.

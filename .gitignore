@@ -15,3 +15,11 @@ reports/
 /keeprate-secrets/
 *.pem
 *.key
+jobs/out/
+jobs/.cache/
+apps/web/src/generated/
+apps/web/public/data/
+apps/web/public/badge/
+apps/web/public/shields/
+apps/web/public/og/
+apps/web/public/_headers
