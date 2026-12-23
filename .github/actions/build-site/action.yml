@@ -1,0 +1,88 @@
+name: Build the signed site
+description: Spec 8.2 steps 3-9 - catalog, aggregate, site data, OG images, headers, Astro build, signing, dist checks.
+inputs:
+  kr-env:
+    description: production or staging.
+    required: true
+  cf-account-id:
+    description: Cloudflare account ID (not secret).
+    required: true
+  cf-d1-database-id:
+    description: D1 database ID for kr-env (not secret).
+    required: true
+  cf-token-d1-jobs:
+    description: Cloudflare API token with D1 edit permission.
+    required: true
+  signing-key:
+    description: Ed25519 PKCS8 PEM private key for kr-env.
+    required: true
+  github-token:
+    description: Token with actions read permission, used to download the newest catalog artifact.
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Get the catalog (newest successful crawl, else the live signed one)
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+        KR_ENV: ${{ inputs.kr-env }}
+      run: |
+        set -euo pipefail
+        run_id=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow catalog.yml --branch main --status success \
+          --limit 1 --json databaseId --jq '.[0].databaseId // empty')
+        if [ -n "$run_id" ] && gh run download "$run_id" --repo "$GITHUB_REPOSITORY" --name catalog --dir jobs/out/catalog; then
+          echo "Using the catalog artifact from run $run_id"
+        else
+          echo "::warning::No catalog artifact available; downloading and re-verifying the live signed catalog"
+          rm -rf jobs/out/catalog
+          pnpm --filter @keeprate/jobs run catalog:fetch-live
+        fi
+
+    - name: Aggregate
+      shell: bash
+      env:
+        CF_ACCOUNT_ID: ${{ inputs.cf-account-id }}
+        CF_D1_DATABASE_ID: ${{ inputs.cf-d1-database-id }}
+        CF_TOKEN_D1_JOBS: ${{ inputs.cf-token-d1-jobs }}
+        KR_ENV: ${{ inputs.kr-env }}
+      run: pnpm --filter @keeprate/jobs run aggregate
+
+    - name: Generate site data
+      shell: bash
+      env:
+        KR_ENV: ${{ inputs.kr-env }}
+      run: pnpm --filter @keeprate/jobs run sitedata
+
+    - name: Restore OG image cache
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: apps/web/public/og
+        key: og-${{ inputs.kr-env }}-${{ github.run_id }}
+        restore-keys: og-${{ inputs.kr-env }}-
+
+    - name: Render OG images and security headers
+      shell: bash
+      env:
+        KR_ENV: ${{ inputs.kr-env }}
+      run: |
+        set -euo pipefail
+        pnpm --filter @keeprate/jobs run og
+        pnpm --filter @keeprate/jobs run headers
+
+    - name: Build the Astro site
+      shell: bash
+      env:
+        KR_ENV: ${{ inputs.kr-env }}
+      run: pnpm --filter @keeprate/web run build
+
+    - name: Sign the data manifest
+      shell: bash
+      env:
+        KR_ENV: ${{ inputs.kr-env }}
+        KR_SIGNING_KEY: ${{ inputs.signing-key }}
+      run: pnpm --filter @keeprate/jobs run sign
+
+    - name: Check dist budgets and forbidden files (SR-31)
+      shell: bash
+      run: pnpm --filter @keeprate/jobs run check-dist

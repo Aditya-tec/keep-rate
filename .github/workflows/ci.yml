@@ -1,0 +1,296 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - run: pnpm lint
+
+  typecheck:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - name: Generate fixture site data (the web sources import it)
+        run: pnpm --filter @keeprate/jobs run sitedata --fixture
+      - run: pnpm typecheck
+
+  unit:
+    name: unit and coverage (${{ matrix.package }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        package: [packages/protocol, packages/core, packages/testkit, packages/cli, jobs]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - name: Build the CLI (its end-to-end tests run the bundle)
+        if: matrix.package == 'packages/cli'
+        run: pnpm --filter ./packages/cli build
+      - name: Test with coverage thresholds
+        env:
+          PACKAGE: ${{ matrix.package }}
+          EXTRA: ${{ matrix.package == 'packages/testkit' && '--passWithNoTests' || '' }}
+        run: pnpm --filter "./$PACKAGE" run test:coverage $EXTRA
+
+  cli-matrix:
+    name: cli (${{ matrix.os }}, node ${{ matrix.node }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        node: [20, 22, 24, 26]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - run: pnpm --filter ./packages/cli build
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ matrix.node }}
+          package-manager-cache: false
+      # Vitest needs Node 22.12 or newer. Node 20 runs the packed tarball below instead (ADR-017).
+      - name: Unit tests for core and cli
+        if: matrix.node >= 22
+        run: |
+          pnpm --filter ./packages/core run test
+          pnpm --filter ./packages/cli run test
+      - name: Install the packed tarball and run it with npx
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/packed"
+          mkdir -p "$work/app"
+          (cd packages/cli && npm pack --pack-destination "$work")
+          cd "$work/app"
+          echo '{"private":true}' > package.json
+          npm install --no-audit --no-fund ../*.tgz
+          node --version
+          npx --no-install keeprate --version
+          npx --no-install keeprate --help
+          npx --no-install keeprate privacy
+
+  package-managers:
+    name: tarball under pnpm and bun
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.5.0
+      - run: pnpm --filter ./packages/cli build
+      - name: Install and run the packed tarball
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/packed"
+          mkdir -p "$work/pnpm-app" "$work/bun-app"
+          (cd packages/cli && npm pack --pack-destination "$work")
+          tarball=$(ls "$work"/*.tgz)
+          cd "$work/pnpm-app"
+          echo '{"private":true}' > package.json
+          pnpm add "$tarball"
+          pnpm exec keeprate --version
+          cd "$work/bun-app"
+          echo '{"private":true}' > package.json
+          bun add "$tarball"
+          bunx --bun keeprate --version
+
+  api:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - name: Workers-pool tests with D1
+        run: pnpm --filter @keeprate/api run test:coverage
+
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - name: Staging headers carry the staging API origin and noindex (SR-33)
+        env:
+          KR_ENV: staging
+        run: |
+          set -euo pipefail
+          pnpm --filter @keeprate/jobs run headers
+          grep -q 'X-Robots-Tag: noindex' apps/web/public/_headers
+          grep -qF "$(node -p "require('./config/origins.json').staging.api")" apps/web/public/_headers
+      - name: Build with fixture data
+        env:
+          KR_ENV: production
+        run: |
+          set -euo pipefail
+          pnpm --filter @keeprate/jobs run sitedata --fixture
+          pnpm --filter @keeprate/jobs run og
+          pnpm --filter @keeprate/jobs run headers
+          pnpm --filter @keeprate/web run build
+          if grep -q 'X-Robots-Tag: noindex' apps/web/public/_headers; then
+            echo "::error::production headers must not contain noindex"
+            exit 1
+          fi
+      - name: Dist budgets and forbidden files (SR-31)
+        run: pnpm --filter @keeprate/jobs run check-dist
+      - name: Build-output tests
+        run: pnpm --filter @keeprate/web exec vitest run --passWithNoTests
+      - name: Install browsers
+        run: pnpm --filter @keeprate/web exec playwright install --with-deps chromium firefox webkit
+      - name: End-to-end and accessibility tests
+        run: pnpm --filter @keeprate/web run test:e2e
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: playwright-report
+          path: apps/web/playwright-report/
+          retention-days: 7
+
+  sr-checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - run: node scripts/sr-checks.mjs --self-test
+      - run: pnpm --filter ./packages/cli build
+      - name: Repository security requirements
+        env:
+          CI_REQUIRE_DIST: '1'
+          CI_REQUIRE_WEB: '1'
+          CI_REQUIRE_API: '1'
+        run: pnpm check:sr
+
+  pins-published:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          package-manager-cache: false
+      - run: node scripts/pins-published.mjs
+
+  gitleaks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install gitleaks (checksum verified)
+        env:
+          VERSION: 8.30.1
+          SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          curl -fsSL -o gitleaks.tar.gz \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${VERSION}/gitleaks_${VERSION}_linux_x64.tar.gz"
+          echo "${SHA256}  gitleaks.tar.gz" | sha256sum --check
+          tar -xzf gitleaks.tar.gz gitleaks
+      - name: Scan the full history (SR-20)
+        run: '"$RUNNER_TEMP/gitleaks" git --redact --no-banner .'
+
+  osv:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: google/osv-scanner-action/osv-scanner-action@b063649de1d90608953d3544d68935524358a428 # v2.8.1
+        with:
+          scan-args: |-
+            --lockfile=pnpm-lock.yaml
+
+  budgets:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - run: pnpm --filter ./packages/cli build
+      - name: CLI package is at most 250 KB unpacked
+        working-directory: packages/cli
+        run: |
+          set -euo pipefail
+          npm pack --dry-run --json --ignore-scripts > "$RUNNER_TEMP/pack.json"
+          node -e '
+            const out = require(process.env.RUNNER_TEMP + "/pack.json");
+            const [pack] = Array.isArray(out) ? out : Object.values(out);
+            console.log(`unpacked: ${pack.unpackedSize} bytes in ${pack.files.length} files`);
+            process.exit(pack.unpackedSize <= 250 * 1024 ? 0 : 1);
+          '
+
+  # The single required status check for branch protection (with CodeQL).
+  ci-ok:
+    if: always()
+    needs:
+      - lint
+      - typecheck
+      - unit
+      - cli-matrix
+      - package-managers
+      - api
+      - web
+      - sr-checks
+      - pins-published
+      - gitleaks
+      - osv
+      - budgets
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Fail unless every job succeeded
+        env:
+          NOT_OK: >-
+            ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+            || contains(needs.*.result, 'skipped') }}
+        run: test "$NOT_OK" = "false"

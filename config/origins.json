@@ -1,0 +1,11 @@
+{
+  "production": {
+    "site": "https://keeprate-app.pages.dev",
+    "api": "https://keeprate-api.CF_SUBDOMAIN.workers.dev"
+  },
+  "staging": {
+    "site": "https://staging.keeprate-app.pages.dev",
+    "api": "https://keeprate-api-staging.CF_SUBDOMAIN.workers.dev"
+  },
+  "_note": "Replace CF_SUBDOMAIN after H-03 (Cloudflare workers.dev subdomain). Single source of truth for origins; builds read this file. keeprate.pages.dev belongs to an unrelated site, hence keeprate-app (ADR-016)."
+}

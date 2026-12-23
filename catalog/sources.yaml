@@ -1,0 +1,100 @@
+# KeepRate catalog sources (spec 8.1). Human-curated; changes are reviewed via CODEOWNERS.
+#
+# To propose a source, open a "Catalog source proposal" issue or send a pull request (see CONTRIBUTING.md).
+#
+# role:
+#   author      the repository where the skills are maintained; preferred as the canonical entry
+#   aggregator  curated collection or mirror; contributes aliases only, never the canonical entry
+#
+# Every entry below was checked on 2026-12-24 with `git ls-remote https://github.com/<owner>/<repo> HEAD`
+# and against the public repository metadata. All candidates existed.
+# Renamed since they were first listed elsewhere (current names are used here):
+#   anthropics/financial-services-plugins          -> anthropics/financial-services
+#   K-Dense-AI/claude-scientific-skills            -> K-Dense-AI/scientific-agent-skills
+#   VoltAgent/awesome-agent-skills                 -> VoltAgent/claude-code-skills
+#   sickn33/antigravity-awesome-skills             -> sickn33/agentic-awesome-skills
+#   wordpress/agent-skills                         -> WordPress/agent-skills
+# Dropped:
+#   obra/superpowers-skills                        (archived)
+
+repos:
+  - { repo: anthropics/skills, role: author }
+  - { repo: anthropics/claude-code, role: author }
+  - { repo: anthropics/knowledge-work-plugins, role: author }
+  - { repo: anthropics/financial-services, role: author }
+  - { repo: mattpocock/skills, role: author }
+  - { repo: obra/superpowers, role: author }
+  - { repo: garrytan/gstack, role: author }
+  - { repo: addyosmani/agent-skills, role: author }
+  - { repo: vercel-labs/agent-skills, role: author }
+  - { repo: vercel-labs/skills, role: author }
+  - { repo: microsoft/skills, role: author }
+  - { repo: openai/skills, role: author }
+  - { repo: google/skills, role: author }
+  - { repo: google-labs-code/stitch-skills, role: author }
+  - { repo: supabase/agent-skills, role: author }
+  - { repo: expo/skills, role: author }
+  - { repo: stripe/ai, role: author }
+  - { repo: cloudflare/skills, role: author }
+  - { repo: huggingface/skills, role: author }
+  - { repo: trailofbits/skills, role: author }
+  - { repo: getsentry/skills, role: author }
+  - { repo: hashicorp/agent-skills, role: author }
+  - { repo: firebase/agent-skills, role: author }
+  - { repo: dotnet/skills, role: author }
+  - { repo: WordPress/agent-skills, role: author }
+  - { repo: remotion-dev/skills, role: author }
+  - { repo: antfu/skills, role: author }
+  - { repo: K-Dense-AI/scientific-agent-skills, role: author }
+  - { repo: wshobson/agents, role: author }
+  - { repo: Jeffallan/claude-skills, role: author }
+  - { repo: alirezarezvani/claude-skills, role: author }
+  - { repo: nextlevelbuilder/ui-ux-pro-max-skill, role: author }
+  - { repo: lackeyjb/playwright-skill, role: author }
+  - { repo: zxkane/aws-skills, role: author }
+  - { repo: ComposioHQ/awesome-claude-skills, role: aggregator }
+  - { repo: travisvn/awesome-claude-skills, role: aggregator }
+  - { repo: BehiSecc/awesome-claude-skills, role: aggregator }
+  - { repo: VoltAgent/claude-code-skills, role: aggregator }
+  - { repo: davila7/claude-code-templates, role: aggregator }
+  - { repo: github/awesome-copilot, role: aggregator }
+  - { repo: sickn33/agentic-awesome-skills, role: aggregator }
+
+# Repositories with a .claude-plugin/marketplace.json (present on 2026-12-24). They fill the `plugins` map.
+marketplaces:
+  - anthropics/claude-plugins-official
+  - anthropics/skills
+  - anthropics/claude-code
+  - anthropics/knowledge-work-plugins
+  - anthropics/financial-services
+  - obra/superpowers-marketplace
+  - obra/superpowers
+  - mattpocock/skills
+  - garrytan/gstack
+  - addyosmani/agent-skills
+  - microsoft/skills
+  - google/skills
+  - supabase/agent-skills
+  - expo/skills
+  - stripe/ai
+  - cloudflare/skills
+  - huggingface/skills
+  - trailofbits/skills
+  - getsentry/skills
+  - hashicorp/agent-skills
+  - firebase/agent-skills
+  - dotnet/skills
+  - wshobson/agents
+  - Jeffallan/claude-skills
+  - alirezarezvani/claude-skills
+  - nextlevelbuilder/ui-ux-pro-max-skill
+  - lackeyjb/playwright-skill
+  - zxkane/aws-skills
+
+discovery:
+  github_search:
+    - "topic:claude-skills stars:>=20"
+    - "topic:agent-skills stars:>=20"
+    - "topic:claude-code-plugin stars:>=10"
+    - "\"SKILL.md\" in:readme stars:>=50"
+  max_repos: 3000

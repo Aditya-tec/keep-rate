@@ -1,0 +1,136 @@
+# Architecture decision records
+
+Format: context, decision, alternatives, consequences. Spec references are to `docs/SPEC.md`.
+ADR-001 to ADR-012 are the initial decisions from spec 3.2. Later ADRs record what changed during the build.
+
+## ADR-001: Cloudflare, static first
+
+- **Context:** The service must stay free (no card) and survive a viral day. Vercel Hobby includes 1M CDN requests a month; exceeding it pauses the team, and paused Hobby teams have reported staying paused until they upgrade, which needs a card.
+- **Decision:** Cloudflare only. Every page, badge and data file is a static asset on Pages (unmetered requests and bandwidth on the free plan). The one dynamic surface is a Worker backed by D1, with rate limiting through Workers bindings.
+- **Alternatives:** Vercel Hobby with Neon or Upstash; Netlify Functions; GitHub Pages plus a separate API host.
+- **Consequences:** A traffic spike cannot take the site offline. The API is capped at the account's 100,000 Worker requests a day, so it must degrade gracefully and the CLI must work without it.
+
+## ADR-002: Astro static site, not Next.js
+
+- **Context:** The site is mostly documents and a few small interactive pages, under strict JavaScript and request budgets.
+- **Decision:** Astro with no UI framework, vanilla TypeScript islands, plain static output.
+- **Alternatives:** Next.js static export (acceptable, but ships a framework runtime for no benefit here); hand-written HTML generators.
+- **Consequences:** Zero JavaScript by default and fewer requests per page. A strict CSP without `'unsafe-inline'` is practical.
+
+## ADR-003: Zero-dependency CLI
+
+- **Context:** The CLI reads sensitive local files. Each runtime dependency is supply-chain surface that runs on users' machines.
+- **Decision:** The published package has no `dependencies`, only Node built-ins, bundled into one ESM file of at most 250 KB unpacked.
+- **Alternatives:** Common CLI, YAML and validation libraries.
+- **Consequences:** Small, auditable and fast to start. We maintain our own frontmatter parser, JSON key scanner and schema validation, with property and differential tests. CI enforces it (SR-23, SR-24).
+
+## ADR-004: Match locally against a signed public catalog
+
+- **Context:** Skill names can reveal private work. Ranking needs to know which public skills people keep.
+- **Decision:** The CLI downloads a signed catalog of public skills and matches on the user's machine. Only catalog IDs of public skills are ever sent; everything else is counted, never named.
+- **Alternatives:** Send names or fingerprints to the server and match there.
+- **Consequences:** Private names never leave the machine. The catalog must stay small enough to download, and unmatched public skills are invisible until the crawler knows them.
+
+## ADR-005: Anonymous install secret, no accounts
+
+- **Context:** A user needs to update, read and delete their own snapshot without giving us any identity.
+- **Decision:** A random 32-byte secret stored locally. The server stores only a peppered HMAC of it.
+- **Alternatives:** GitHub OAuth; email magic links; no updates or deletion at all.
+- **Consequences:** No personal account data exists. A lost identity file means that snapshot can no longer be managed and expires after 120 days. Rotating the pepper would orphan every identity, so it is never rotated routinely.
+
+## ADR-006: Rank by the Wilson lower bound
+
+- **Context:** Raw percentages reward tiny samples, and votes can be faked.
+- **Decision:** Rank by the lower bound of the 95% Wilson interval, publishing only with at least 25 installs from at least 10 network buckets.
+- **Alternatives:** Raw keep rate; Bayesian average; star-weighted scores.
+- **Consequences:** Small samples and casual manipulation move rankings much less. New skills take longer to appear; the "unlocking n/25" progress makes that visible.
+
+## ADR-007: Static share pages per archetype and band
+
+- **Context:** Share links need rich social previews without a server rendering each one.
+- **Decision:** Prerender one page and one OG image for every reachable (archetype, band) pair. A user's own numbers travel as integers in the query string and are rendered client side.
+- **Alternatives:** Dynamic OG images from a Worker; a single generic preview.
+- **Consequences:** Unfurls cost no dynamic quota. The preview image shows the archetype and band, not the exact numbers.
+
+## ADR-008: No third-party JavaScript or analytics
+
+- **Context:** The product's claim is privacy.
+- **Decision:** No analytics, tag managers, CDNs or web fonts on the site. The only exception allowed later is Turnstile on `/try/` (P1).
+- **Alternatives:** Cloudflare Web Analytics or a privacy-friendly hosted analytics script.
+- **Consequences:** A strict CSP and easy verification in DevTools. Success is measured from public npm downloads and our own aggregates.
+
+## ADR-009: The CLI never changes user configuration
+
+- **Context:** A tool that edits `~/.claude` can lose work and needs far more trust.
+- **Decision:** Read only. The CLI writes its own config and cache files, plus files the user names. It only suggests `/skill-doctor` and the `/plugin` manager.
+- **Alternatives:** An interactive prune command.
+- **Consequences:** Nothing to undo if KeepRate has a bug. Pruning is a manual step for the user (SR-05).
+
+## ADR-010: Refresh data every 2 hours, with a deploy-budget guard
+
+- **Context:** Pages allows 500 builds a month, and it is not yet known whether Direct Upload deployments count.
+- **Decision:** Publish every 2 hours (about 360 a month plus code deploys). Above 400 deployments in a month, refresh only every 6 hours; above 480, stop data refreshes and open an `ops` issue.
+- **Alternatives:** Daily refresh; refresh on demand.
+- **Consequences:** Data is at most a few hours old. `VERIFY:` after the first week whether direct uploads count; if not, the guard can relax.
+
+## ADR-011: Receipt names from small static shards
+
+- **Context:** The receipt page has to turn fingerprints into names, and the catalog is several megabytes.
+- **Decision:** Publish `names/<2-hex>.json` shards and fetch only the ones a receipt needs.
+- **Alternatives:** Download the whole catalog; put names in the fragment.
+- **Consequences:** Small, fast receipt pages. Names never appear in URLs. Fingerprint-prefix collisions are left unnamed.
+
+## ADR-012: Staging is fully separate
+
+- **Context:** Testing against production would pollute public data and risk production secrets.
+- **Decision:** Staging has its own D1 database, Worker, Worker secrets and signing key. The CLI trusts the staging key only when `KEEPRATE_SITE` equals the staging origin.
+- **Alternatives:** Test flags inside production.
+- **Consequences:** More setup once; safe end-to-end and load tests afterwards.
+
+## ADR-013: Recon deviations
+
+- **Context:** `docs/RECON.md` records what a real Claude Code v2.1.355 install looks like. It differs from spec section 2 in places.
+- **Decision:**
+  1. claude.ai synced skills can sit one level deeper, `skills/synced/<bucket>/<name>/SKILL.md`, next to a hidden `.bucket-*` marker file. Core accepts both that layout and `skills/synced/<name>/SKILL.md`. SKILL.md files nested deeper inside a skill are ignored.
+  2. `plugins/installed_plugins.json` and `plugins/cache/` can be absent. Absence is normal, not an error. Their schema is still unverified, so parsing stays defensive.
+  3. Marketplace clones under `plugins/marketplaces/**` are available plugins, not installed ones, and must not be counted as installed skills.
+  4. Assistant transcript lines may carry `attributionSkill`. It is ignored in v1, because counting it together with `Skill` tool calls would count the same use twice.
+  5. `plugins/synced/` exists and is not parsed in v1; `doctor` reports that it is there.
+- **Alternatives:** Follow the spec's paths literally.
+- **Consequences:** Synced skills are found, and installed counts are not inflated. Testkit fixtures model both synced layouts and the marketplace clones. Recheck after each Claude Code release.
+
+## ADR-014: Origins live in `config/origins.json`, with a `CF_SUBDOMAIN` placeholder
+
+- **Context:** The API origin depends on a `workers.dev` subdomain that exists only after the Cloudflare account is created (H-03). The CLI, jobs, web build and workflows all need the same origins.
+- **Decision:** `config/origins.json` is the only place origins are written for builds (`KR_ENV` selects production or staging). It holds the literal `CF_SUBDOMAIN` until H-03. The Pages project name is derived from the production hostname.
+- **Alternatives:** Constants in each package; GitHub variables as the source of truth; taking the API origin from the signed `config.json` (rejected: a forged config could redirect submissions).
+- **Consequences:** One edit changes every build. Anything that talks to the API before H-03 fails clearly. A release must not ship while the placeholder is present.
+
+## ADR-015: The npm package is `keeprate-cli`
+
+- **Context:** Spec 6 requires checking that the npm name `keeprate` is free. It is not: an unrelated publisher owns it (version 0.1.0, June 2026) and it ships a `keeprate` binary. Pinning `npx -y keeprate@…` in a skill would run someone else's code on users' machines.
+- **Decision:** Publish as `keeprate-cli`, the spec's first fallback. The binary stays `keeprate`. Every documented and pinned command is `npx keeprate-cli`.
+- **Alternatives:** `skill-keeprate` (second fallback); a scoped name; asking the current owner to transfer `keeprate`.
+- **Consequences:** `npx keeprate` must never appear in documentation or copy, because it runs the unrelated package. `packages/cli/package.json` must use the new name; `scripts/sr-checks.mjs` holds it in one constant (`NPM_PACKAGE`) and fails CI otherwise. The name is only reserved once the first version is published (H-08). The other project's similar name may confuse people.
+
+## ADR-016: The site is `keeprate-app.pages.dev`
+
+- **Context:** Spec 3.4 requires checking that `keeprate.pages.dev` is available. It already serves an unrelated site. Receipt links carry data in the URL fragment, which that site's scripts could read.
+- **Decision:** Use the spec's fallback, `keeprate-app`, for production and `staging.keeprate-app.pages.dev` for staging.
+- **Alternatives:** Another name; a custom domain (not free); a js.org vanity name (P2, H-11).
+- **Consequences:** Every origin, badge URL and footer uses the new host. Confirm availability when the Pages project is created (H-04); if Cloudflare adds a suffix to the hostname, pick another name before releasing anything.
+
+## ADR-017: CI/CD choices that refine the spec
+
+- **Context:** A few spec details do not work as written with the current tools, or leave a gap.
+- **Decision:**
+  1. **Node 20 in the CLI matrix** installs the packed tarball and runs `--version`, `--help` and `privacy`. Vitest 5 needs Node 22.12 or newer, so unit tests run on 22, 24 and 26.
+  2. **Registry signatures** are checked with `pnpm audit signatures`. `npm audit signatures` cannot audit a pnpm-installed tree.
+  3. **`CF_TOKEN_D1_JOBS` is also set in the `production` environment**, because the code-change publish job aggregates there (spec 11.4 lists only `data-publish` and `staging`).
+  4. **`release-cli.yml` is split** into build, publish and GitHub-release jobs. Only publish has `id-token: write` and `attestations: write` (the attestation action needs both); only the release job has `contents: write`.
+  5. **`pins-published`** only warns while no `1.x` of `keeprate-cli` exists, so CI can pass before the first release.
+  6. **Scheduled runs are gated** by the repository variable `SCHEDULES_ENABLED`, so nothing fails and alerts every 30 minutes before the accounts exist. Manual runs ignore it.
+  7. **gitleaks** runs as a pinned binary verified by SHA-256.
+  8. **The `data` branch ruleset:** if GitHub does not offer the Actions app as a bypass actor for this repository, protect it against deletion and force pushes only.
+- **Alternatives:** Drop Node 20 (breaks the `>=20.11` promise); a second test runner for Node 20; a long-lived token for the data branch.
+- **Consequences:** Behaviour on Node 20 is only smoke tested. `SCHEDULES_ENABLED` must be set to `true` at launch, or there are no refreshes, retention runs or monitoring.

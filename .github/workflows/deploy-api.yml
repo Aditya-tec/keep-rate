@@ -1,0 +1,77 @@
+name: deploy-api
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'apps/api/**'
+      - 'packages/protocol/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-api
+  cancel-in-progress: false
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - run: pnpm --filter @keeprate/api --filter @keeprate/protocol run typecheck
+      - run: pnpm --filter @keeprate/api --filter @keeprate/protocol run test
+
+  staging:
+    needs: test
+    if: github.ref == 'refs/heads/main'
+    environment: staging
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      CLOUDFLARE_ACCOUNT_ID: ${{ vars.CF_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - name: Apply D1 migrations (before the Worker that needs them)
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CF_TOKEN_WORKERS }}
+        run: pnpm --filter @keeprate/api run migrate:staging
+      - name: Deploy the staging Worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CF_TOKEN_WORKERS }}
+        run: pnpm --filter @keeprate/api run deploy:staging
+      - run: pnpm --filter ./packages/cli build
+      - name: Staging smoke test
+        run: node scripts/smoke-api.mjs staging
+
+  production:
+    needs: staging
+    if: github.ref == 'refs/heads/main'
+    environment: production # required reviewer
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      CLOUDFLARE_ACCOUNT_ID: ${{ vars.CF_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - name: Apply D1 migrations
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CF_TOKEN_WORKERS }}
+        run: pnpm --filter @keeprate/api run migrate:production
+      - name: Deploy the production Worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CF_TOKEN_WORKERS }}
+        run: pnpm --filter @keeprate/api run deploy:production
+      - name: Production smoke test (GET only)
+        run: node scripts/smoke-api.mjs production

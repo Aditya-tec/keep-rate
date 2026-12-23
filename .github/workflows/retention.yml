@@ -1,0 +1,52 @@
+name: retention
+
+on:
+  schedule:
+    - cron: '23 4 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: retention
+  cancel-in-progress: false
+
+jobs:
+  delete-stale:
+    name: delete stale snapshots (${{ matrix.kr-env }})
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' || vars.SCHEDULES_ENABLED == 'true')
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - kr-env: production
+            environment: data-publish
+          - kr-env: staging
+            environment: staging
+    environment: ${{ matrix.environment }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - name: Delete snapshots not refreshed in 120 days
+        env:
+          CF_ACCOUNT_ID: ${{ vars.CF_ACCOUNT_ID }}
+          CF_D1_DATABASE_ID: ${{ vars.CF_D1_DATABASE_ID }}
+          CF_TOKEN_D1_JOBS: ${{ secrets.CF_TOKEN_D1_JOBS }}
+          KR_ENV: ${{ matrix.kr-env }}
+        run: pnpm --filter @keeprate/jobs run retention
+      - uses: ./.github/actions/ops-issue
+        if: failure()
+        with:
+          title: Retention job failed
+          body: Stale snapshots may not have been deleted. Retention is part of the privacy promise, so fix it soon.
+          github-token: ${{ github.token }}

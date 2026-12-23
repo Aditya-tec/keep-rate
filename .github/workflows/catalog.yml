@@ -1,0 +1,53 @@
+name: catalog
+
+on:
+  schedule:
+    - cron: '41 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: catalog
+  cancel-in-progress: false
+
+jobs:
+  crawl:
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' || vars.SCHEDULES_ENABLED == 'true')
+    environment: data-publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      # Crawl state (ETags, tree SHAs). Losing it only costs extra API calls.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: jobs/.cache
+          key: crawl-state-${{ github.run_id }}
+          restore-keys: crawl-state-
+      - name: Crawl, validate and apply the sanity gates
+        env:
+          CATALOG_GITHUB_TOKEN: ${{ secrets.CATALOG_GITHUB_TOKEN }}
+          KR_ENV: production
+        run: pnpm --filter @keeprate/jobs run catalog
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: catalog
+          path: jobs/out/catalog/
+          if-no-files-found: error
+          retention-days: 14
+      - uses: ./.github/actions/ops-issue
+        if: failure()
+        with:
+          title: Catalog crawl failed
+          body: The crawl or one of its sanity gates failed. The current catalog stays live.
+          github-token: ${{ github.token }}

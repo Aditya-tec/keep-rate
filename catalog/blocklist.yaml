@@ -1,0 +1,9 @@
+# Repositories the crawler must never include (spec 8.1 and runbook IR-7).
+# Add an entry when a skill author asks to opt out, then republish within 72 hours.
+#
+# Schema:
+#   repos:
+#     - repo: owner/name        # required; compared case-insensitively
+#       reason: short text      # required; this file is public, so no personal details
+#       added: "YYYY-MM-DD"     # required
+repos: []
