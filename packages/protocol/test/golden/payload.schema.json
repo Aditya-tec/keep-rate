@@ -1,0 +1,89 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "KeepRate submission payload v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["v", "client", "window", "observed", "active", "sources", "totals", "unmatched", "skills"],
+  "properties": {
+    "v": {
+      "const": 1
+    },
+    "client": {
+      "type": "string",
+      "pattern": "^(cli|web)\\/\\d+\\.\\d+\\.\\d+$",
+      "maxLength": 32
+    },
+    "window": {
+      "const": 30
+    },
+    "observed": {
+      "enum": [0, 7, 14, 30]
+    },
+    "active": {
+      "enum": [0, 1, 5, 10, 20]
+    },
+    "sources": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 15
+    },
+    "totals": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["installed", "eligible", "used"],
+      "properties": {
+        "installed": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 999
+        },
+        "eligible": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 999
+        },
+        "used": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 999
+        }
+      }
+    },
+    "unmatched": {
+      "enum": [0, 1, 5, 10, 20]
+    },
+    "skills": {
+      "type": "array",
+      "maxItems": 400,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "u", "c", "e", "m"],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^gh:[a-z0-9](?:[a-z0-9-]{0,38})\\/[a-z0-9._-]{1,100}:[A-Za-z0-9._/-]{1,200}$"
+          },
+          "u": {
+            "enum": [0, 1]
+          },
+          "c": {
+            "enum": [0, 1, 2, 3, 4]
+          },
+          "e": {
+            "enum": [0, 1]
+          },
+          "m": {
+            "enum": ["plugin", "lock", "fp"]
+          }
+        }
+      }
+    }
+  },
+  "x-invariants": [
+    "totals.used <= totals.eligible <= totals.installed",
+    "count(skills where u = 1 and e = 1) <= totals.used",
+    "skills[].id is unique and has no \"..\" segment, leading \"/\" or \"//\" in its path",
+    "client equals the X-KeepRate-Client header"
+  ]
+}
