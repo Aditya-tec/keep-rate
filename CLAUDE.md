@@ -7,7 +7,7 @@ Single source of truth: `docs/SPEC.md`. Structure-only recon: `docs/RECON.md`.
 - Never commit secrets. Never ask the owner to paste secrets into chat.
 - CLI (`packages/cli`, npm `keeprate`) has ZERO runtime `dependencies`; one bundled ESM file; Node >= 20.11 APIs only.
 - Default `keeprate` command makes ZERO network calls. Read-only on the user's machine.
-- From `~/.claude.json` read ONLY `skillUsage`; from settings files ONLY `skillOverrides` (via `extractTopLevelKey`).
+- From `~/.claude.json` read ONLY `skillUsage`; from settings files ONLY `skillOverrides` and `enabledPlugins` (ADR-019; via `extractTopLevelKey`).
 - Skill names/descriptions are untrusted: sanitise for terminal; never `innerHTML`/`set:html`; descriptions are never printed.
 - No `pull_request_target`; actions pinned by full SHA; explicit minimal `permissions:`.
 - No `registry-url` in setup-node for the npm publish job.

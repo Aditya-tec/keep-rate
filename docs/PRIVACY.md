@@ -19,7 +19,7 @@ Read only. Nothing under `~/.claude` or in your projects is ever changed.
 |---|---|
 | Skill folders (`SKILL.md`) | Name, description and `when_to_use`, to build the inventory, fingerprints and token estimates. Descriptions are never printed or sent. |
 | `.claude.json` | Only the `skillUsage` key (use counts and last-used times). |
-| Claude Code settings files | Only the `skillOverrides` key. |
+| Claude Code settings files | Only the `skillOverrides` and `enabledPlugins` keys (ADR-019); `enabledPlugins` is used only to skip disabled plugins and is never shown or sent. |
 | Transcripts from the last weeks | Only skill invocations, timestamps and which days had activity. In memory, never copied. |
 | Plugin metadata and the skills.sh lock file | Which repository a skill was installed from, and when. |
 

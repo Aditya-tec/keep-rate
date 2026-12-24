@@ -134,3 +134,17 @@ ADR-001 to ADR-012 are the initial decisions from spec 3.2. Later ADRs record wh
   8. **The `data` branch ruleset:** if GitHub does not offer the Actions app as a bypass actor for this repository, protect it against deletion and force pushes only.
 - **Alternatives:** Drop Node 20 (breaks the `>=20.11` promise); a second test runner for Node 20; a long-lived token for the data branch.
 - **Consequences:** Behaviour on Node 20 is only smoke tested. `SCHEDULES_ENABLED` must be set to `true` at launch, or there are no refreshes, retention runs or monitoring.
+
+## ADR-018: Proof of work starts at 20 bits; the CLI solves on worker threads
+
+- **Context:** SHA-256 runs at about 300k hashes per second per thread on the owner's laptop, both pure JS and `node:crypto` with a midstate copy. The spec's 22 bits (about 4.2M hashes on average) would take about 14 s on one thread, against a 2–5 s target.
+- **Decision:** Launch with server `KR_POW_BITS=20` and `config.json` `powBits: 20`, within the spec's 16–28 range. The CLI solves with `node:crypto` plus a midstate `.copy()` across `worker_threads` (min(4, cpus − 1), at least 1), falling back to a single thread. Raise bits during an attack (RUNBOOK IR-3/IR-4).
+- **Alternatives:** Keep 22 bits and accept 10–20 s waits; WebAssembly SHA-256 (adds build complexity for about 2× at best).
+- **Consequences:** About 1M hashes per submission at launch, about 1 s on 4 threads. Sybil cost per fake install is lower than the spec assumed; the n ≥ 25, nets ≥ 10 thresholds, anomaly flags and probation remain the main defence.
+
+## ADR-019: Read `enabledPlugins` from settings files
+
+- **Context:** Claude Code records disabled plugins in `enabledPlugins` in the settings files. Without it, skills of disabled plugins count as installed and unused, which inflates "tokens wasted" and lowers keep rate. The spec allowed only `skillOverrides` from settings files.
+- **Decision:** Core also extracts `enabledPlugins` with the same `extractTopLevelKey` scanner, validated strictly as `Record<string, boolean>`. It is used only to drop skills of plugins set to `false`. It is never printed, stored in output, or sent; doctor shows only a count. A map with any non-boolean value is discarded whole (conservative).
+- **Alternatives:** Keep counting disabled plugins (inaccurate); read the whole settings file (violates data minimisation; settings can hold secrets in `env`).
+- **Consequences:** SR-03 still holds: no settings value appears in any output, payload or fragment (canary-tested). The privacy promise (§12.1) is unchanged, because nothing new leaves the machine. PRIVACY.md and CLAUDE.md list both keys.
