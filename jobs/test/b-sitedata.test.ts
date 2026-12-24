@@ -74,20 +74,13 @@ function assertXml(svg: string): void {
 }
 
 const STAT_KEYS = ['id', 'slug', 'name', 'repo', 'path', 'stars', 'license', 'status', 'n'];
-const PUBLISHED_KEYS = [
-  'keep',
-  'wilsonLower',
-  'wilsonUpper',
-  'heavy',
-  'netsOk',
-  'keepRank',
-  'starsRank',
-  'gap',
-];
+const PUBLISHED_KEYS = ['keep', 'wilsonLower', 'wilsonUpper', 'heavy', 'netsOk'];
+/** All three or none: none for a published skill below the ranking bar. */
+const RANK_KEYS = ['keepRank', 'starsRank', 'gap'];
 
 function assertStats(skill: SkillPublicStats, extra: string[] = []): void {
   const published = skill.status === 'published';
-  const allowed = [...STAT_KEYS, ...extra, ...(published ? PUBLISHED_KEYS : [])];
+  const allowed = [...STAT_KEYS, ...extra, ...(published ? [...PUBLISHED_KEYS, ...RANK_KEYS] : [])];
   for (const key of Object.keys(skill)) expect(allowed, `${skill.id} has "${key}"`).toContain(key);
   expect(isValidSkillId(skill.id)).toBe(true);
   expect(skill.slug).toBe(slugForIdSync(skill.id));
@@ -101,7 +94,12 @@ function assertStats(skill: SkillPublicStats, extra: string[] = []): void {
     for (const key of PUBLISHED_KEYS) expect(skill).toHaveProperty(key);
     expect(skill.wilsonLower).toBeLessThanOrEqual(skill.keep as number);
     expect(skill.wilsonUpper).toBeGreaterThanOrEqual(skill.keep as number);
-    expect(skill.gap).toBe((skill.starsRank as number) - (skill.keepRank as number));
+    if (skill.keepRank === undefined) {
+      for (const key of RANK_KEYS) expect(skill).not.toHaveProperty(key);
+    } else {
+      expect(skill.n).toBeGreaterThanOrEqual(50);
+      expect(skill.gap).toBe((skill.starsRank as number) - skill.keepRank);
+    }
   }
 }
 
@@ -120,9 +118,11 @@ describe('fixture data', () => {
   it('gives each role its status', async () => {
     const roles = fixtureRoles(catalog);
     const status = (id: string) => aggregate.skills.find((s) => s.id === id)?.status;
-    for (const id of roles.published) expect(['published', 'under_review']).toContain(status(id));
-    for (const id of [roles.concentrated, roles.burst, roles.flagged])
-      expect(status(id)).toBe('under_review');
+    for (const id of roles.published) expect(status(id)).toBe('published');
+    // Anomalies never change a status: the concentrated skill is capped, the burst one waits.
+    expect(status(roles.concentrated)).toBe('published');
+    expect(status(roles.burst)).toBe('unlocking');
+    expect(status(roles.flagged)).toBe('under_review');
     expect(status(roles.excluded)).toBeUndefined();
     expect(roles.unlocking.filter((id) => status(id) === 'unlocking').length).toBeGreaterThan(40);
     expect(aggregate.generatedAt).toBe(FIXTURE_NOW.toISOString());
@@ -242,11 +242,19 @@ describe('generated data', () => {
   it('writes leaderboard tables in their three orders', () => {
     const board = read<LeaderboardData>('src/generated/leaderboard.json');
     const published = aggregate.skills.filter((s) => s.status === 'published').length;
-    for (const list of [board.mostKept, board.mostStarred, board.gap]) {
-      expect(list).toHaveLength(published);
+    const ranked = aggregate.skills.filter((s) => s.keepRank !== undefined).length;
+    expect(ranked).toBeGreaterThan(0);
+    expect(ranked).toBeLessThan(published);
+    // mostKept: the ranked ones in order, then "published, not yet ranked". The other lists: ranked only.
+    expect(board.mostKept).toHaveLength(published);
+    for (const list of [board.mostStarred, board.gap]) expect(list).toHaveLength(ranked);
+    for (const list of [board.mostKept, board.mostStarred, board.gap])
       for (const skill of list) assertStats(skill);
-    }
-    expect(board.mostKept.map((s) => s.keepRank)).toEqual(board.mostKept.map((_, i) => i + 1));
+    expect(board.mostKept.map((s) => s.keepRank)).toEqual(
+      board.mostKept.map((_, i) => (i < ranked ? i + 1 : undefined)),
+    );
+    const lower = board.mostKept.slice(ranked).map((s) => s.wilsonLower as number);
+    expect(lower).toEqual([...lower].sort((a, b) => b - a));
     const stars = board.mostStarred.map((s) => s.stars);
     expect(stars).toEqual([...stars].sort((a, b) => b - a));
     const gaps = board.gap.map((s) => s.gap as number);

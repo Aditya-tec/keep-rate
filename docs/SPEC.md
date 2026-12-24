@@ -1497,7 +1497,7 @@ Each feature ships with tests, and security-sensitive ones (`/try/`) repeat the 
   ```
 
   The link goes in a reply, or is appended when using the intent URL.
-- **Leaderboard note:** `Ranked by the lower bound of a 95% confidence interval. A skill appears once at least 25 contributors from 10+ networks have had it installed for 14+ days. Low keep rate ≠ bad skill: some skills are situational. This measures habit, not quality.`
+- **Leaderboard note:** `Ranked by the lower bound of a 95% confidence interval. A keep rate is published once at least 25 contributors from 10+ networks have had a skill installed for 14+ days, and the skill is ranked from 50 contributors on 20+ networks. Low keep rate ≠ bad skill: some skills are situational. This measures habit, not quality.`
 - **Footer disclaimer:** `KeepRate is an independent open-source project and is not affiliated with or endorsed by Anthropic. "Claude" and "Claude Code" are trademarks of their owner.`
 
 ## Appendix B: Methodology page outline

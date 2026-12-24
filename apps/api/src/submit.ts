@@ -18,11 +18,12 @@ import {
 import { type BloomSource, checkMembership } from './bloom';
 import { readCapped } from './body';
 import { findInstall, insertInstall, type SnapshotValues, updateInstall } from './db';
-import { type Env, isPaused, minClientVersion, powBits } from './env';
+import { type Env, isPaused, minClientVersion, powBits, storageCaps } from './env';
 import { fail, ok, type Reply, tooManyRequests } from './http';
 import { clientIp, netBucket } from './net';
 import { RATE_LIMIT_PERIOD_SECONDS, underRateLimit } from './ratelimit';
 import { hmac, secretKey } from './secrets';
+import { packSkills } from './skills-column';
 
 export const REFRESH_HOURS = 2;
 
@@ -128,21 +129,35 @@ export async function handleSubmit(request: Request, env: Env, deps: SubmitDeps)
     n_used: payload.totals.used,
     n_unmatched: payload.unmatched,
     skills_sig: await skillsSignature(ids),
-    skills: JSON.stringify(payload.skills),
+    skills: packSkills(payload.skills),
     ids_verified: membership.verified ? 1 : 0,
   };
 
-  // 11. D1: at most one row for an existing install, two for a new one.
+  // 11. D1: at most 1 written row for an update (2 when the row grows), 3 for a new install.
+  const budget = { epochHour: Math.floor(nowMs / 3_600_000), ...storageCaps(env) };
+  // Only new installs and growing rows meet it: other updates and all deletes go on as usual.
+  const overBudget = () => fail('unavailable', 'nothing more can be stored right now; try again later');
+  const throttledFrom = minute - SUBMIT_THROTTLE_MINUTES;
   const existing = await findInstall(env.DB, installHash);
   let contributor: number;
   if (existing) {
     const allowedFrom = (existing.updated_minute + SUBMIT_THROTTLE_MINUTES) * 60_000;
     if (nowMs < allowedFrom) return tooManyRequests((allowedFrom - nowMs) / 1000);
-    const updated = await updateInstall(env.DB, installHash, values, minute - SUBMIT_THROTTLE_MINUTES);
-    if (!updated) return tooManyRequests(SUBMIT_THROTTLE_MINUTES * 60);
+    if (!(await updateInstall(env.DB, installHash, values, throttledFrom, existing.size, budget))) {
+      // A racing request got there first, or the row would grow and the budget is spent.
+      const current = await findInstall(env.DB, installHash);
+      if (current && current.updated_minute <= throttledFrom) return overBudget();
+      return tooManyRequests(SUBMIT_THROTTLE_MINUTES * 60);
+    }
     contributor = existing.contributor_no;
   } else {
-    contributor = await insertInstall(env.DB, installHash, day, values);
+    const inserted = await insertInstall(env.DB, installHash, day, values, budget);
+    if (inserted === undefined) {
+      // A racing request stored this install a moment ago, so the throttle applies. Otherwise the budget.
+      if (await findInstall(env.DB, installHash)) return tooManyRequests(SUBMIT_THROTTLE_MINUTES * 60);
+      return overBudget();
+    }
+    contributor = inserted;
   }
 
   // 12.

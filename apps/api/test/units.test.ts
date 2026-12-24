@@ -1,7 +1,7 @@
 // Small pure parts: the address prefix and quarter (spec 7.4), configuration parsing and log scrubbing.
 import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
-import { isPaused, minClientVersion, powBits } from '../src/env';
+import { isPaused, minClientVersion, powBits, storageCaps } from '../src/env';
 import { UnavailableError } from '../src/errors';
 import { logError, scrub } from '../src/log';
 import { clientIp, ipPrefix, netBucket, quarterLabel, rateLimitKey, rateLimitSubject } from '../src/net';
@@ -98,6 +98,20 @@ describe('configuration', () => {
     for (const value of ['', '41', '-1', '1e1', 'x'])
       expect(powBits({ ...env, KR_POW_BITS: value })).toBe(22);
     expect(powBits({ ...env, KR_POW_BITS: undefined as unknown as string })).toBe(22);
+    // The test Worker has wrangler.toml's staging values.
+    expect(env.KR_NEW_INSTALL_BYTES_PER_HOUR).toBe('4000000');
+    expect(env.KR_NEW_INSTALL_BYTES_PER_DAY).toBe('60000000');
+    expect(env.KR_NEW_INSTALL_MIN_CHARGE_BYTES).toBe('4096');
+    const caps = (hour: string, day: string, min: string) =>
+      storageCaps({
+        ...env,
+        KR_NEW_INSTALL_BYTES_PER_HOUR: hour,
+        KR_NEW_INSTALL_BYTES_PER_DAY: day,
+        KR_NEW_INSTALL_MIN_CHARGE_BYTES: min,
+      });
+    expect(caps('0', '999999999', '0')).toEqual({ perHour: 0, perDay: 999_999_999, minCharge: 0 });
+    for (const value of ['', '-1', '1e3', '1000000000', undefined as unknown as string])
+      expect(caps(value, value, value)).toEqual({ perHour: 4_000_000, perDay: 60_000_000, minCharge: 4096 });
     expect(minClientVersion({ ...env, KR_MIN_CLIENT: ' 2.0.0 ' })).toBe('2.0.0');
     expect(minClientVersion({ ...env, KR_MIN_CLIENT: '' })).toBe('1.0.0');
     expect(isPaused({ ...env, KR_SUBMISSIONS_PAUSED: 'false' })).toBe(false);

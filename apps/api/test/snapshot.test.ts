@@ -30,7 +30,8 @@ describe('GET /v1/snapshot', () => {
     const { install_hash: hash, skills, ...rest } = row as Record<string, unknown>;
     expect(hash).toBeDefined();
     expect(snapshot).toEqual({ ...rest, skills: payload.skills });
-    expect(JSON.stringify(payload.skills)).toBe(skills);
+    // Stored as arrays (ADR-023), returned as the public objects.
+    expect(skills).toBe(JSON.stringify(payload.skills.map(({ id, u, c, e }) => [id, u, c, e, 0])));
     expect(h.rlRead.keys).toHaveLength(1);
     expect(h.rl.keys).toEqual([]);
     expect(h.executed).toHaveLength(1);

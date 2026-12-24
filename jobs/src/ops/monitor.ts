@@ -18,11 +18,15 @@ import { overThresholds, readUsage } from './usage';
 export const ISSUE_TITLE = 'Monitor: failing checks';
 /** The budget guard can slow refreshes to every 6 hours (spec 8.5). */
 export const MAX_DATA_AGE_MS = 7 * 3_600_000;
+/** Usage is checked once a day (spec 8.5): by the runs of this UTC hour, over the whole previous day. */
+export const USAGE_HOUR_UTC = 0;
 
 export interface CheckResult {
   name: 'site' | 'data' | 'api' | 'usage';
   status: 'ok' | 'fail' | 'skipped';
   detail: string;
+  /** Skipped this time, so an alarm that is already open stays open. */
+  deferred?: boolean;
 }
 
 export interface CheckContext {
@@ -94,22 +98,26 @@ export function checkApi(context: CheckContext): Promise<CheckResult> {
 
 /** Best effort: without a token, or when the analytics API cannot be queried, the check is skipped. */
 export async function checkUsage(context: CheckContext): Promise<CheckResult> {
-  const { accountId, analyticsToken: token } = context;
-  if (!token || !accountId) return { name: 'usage', status: 'skipped', detail: 'no analytics token' };
+  const { accountId, analyticsToken: token, now } = context;
+  const skipped = (detail: string, deferred = true): CheckResult => ({
+    name: 'usage',
+    status: 'skipped',
+    detail,
+    deferred,
+  });
+  if (!token || !accountId) return skipped('no analytics token', false);
+  if (now.getUTCHours() !== USAGE_HOUR_UTC) return skipped('checked once a day, in the 00:00 UTC hour');
+  // The last millisecond of yesterday, so that the whole day is read.
+  const end = new Date(Math.floor(now.getTime() / 86_400_000) * 86_400_000 - 1);
   try {
     const over = overThresholds(
-      await readUsage({
-        accountId,
-        token,
-        now: context.now,
-        fetchImpl: context.fetchImpl,
-        sleep: context.sleep,
-      }),
+      await readUsage({ accountId, token, now: end, fetchImpl: context.fetchImpl, sleep: context.sleep }),
     );
-    if (over.length > 0) return { name: 'usage', status: 'fail', detail: over.join('; ') };
-    return { name: 'usage', status: 'ok', detail: 'below the alarm thresholds' };
+    const day = end.toISOString().slice(0, 10);
+    if (over.length > 0) return { name: 'usage', status: 'fail', detail: `on ${day}: ${over.join('; ')}` };
+    return { name: 'usage', status: 'ok', detail: `below the alarm thresholds on ${day}` };
   } catch (error) {
-    return { name: 'usage', status: 'skipped', detail: (error as Error).message };
+    return skipped((error as Error).message);
   }
 }
 
@@ -119,6 +127,13 @@ export async function runChecks(context: CheckContext): Promise<CheckResult[]> {
 
 const marker = (names: string) => `<!-- failing:${names} -->`;
 
+/** The usage failure an open issue still records, when this run did not check usage. */
+function carriedUsage(results: CheckResult[], body: string | null | undefined): CheckResult[] {
+  const deferred = results.some((r) => r.name === 'usage' && r.deferred);
+  const detail = /^- \*\*usage\*\*: (.+)$/m.exec(body ?? '')?.[1];
+  return deferred && detail ? [{ name: 'usage', status: 'fail', detail }] : [];
+}
+
 /** Opens, updates or closes the single monitor issue. */
 export async function reportIssue(
   github: GitHubClient,
@@ -126,8 +141,8 @@ export async function reportIssue(
   results: CheckResult[],
   now: Date,
 ): Promise<'opened' | 'updated' | 'closed' | 'none'> {
-  const failing = results.filter((r) => r.status === 'fail');
   const open = await findOpsIssue(github, repository, ISSUE_TITLE);
+  const failing = [...results.filter((r) => r.status === 'fail'), ...carriedUsage(results, open?.body)];
   if (failing.length === 0) {
     if (!open) return 'none';
     await commentOnIssue(github, repository, open.number, `All checks pass again (${now.toISOString()}).`);

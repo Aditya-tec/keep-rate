@@ -51,12 +51,14 @@ interface Site {
   issue?: { number: number; title: string; body: string };
   analytics?: Handler;
   env?: Record<string, string>;
+  /** UTC hour of the run; usage is only checked in hour 0. */
+  hour?: number;
 }
 
 const SECURE = { 'content-security-policy': "default-src 'none'", 'strict-transport-security': 'max-age=1' };
 
 async function run(site: Site = {}) {
-  const now = new Date();
+  const now = new Date(Date.UTC(2026, 11, 24, site.hour ?? 0, 15));
   const dir = await signedData(catalogFiles(['gh:a/b:s']), {
     generatedAt: new Date(now.getTime() - (site.age ?? 3_600_000)).toISOString(),
   });
@@ -88,6 +90,9 @@ async function run(site: Site = {}) {
     output,
     writes: writes.map((c) => `${c.method} ${c.url.pathname.replace('/repos/o/r', '')}`),
     bodies: writes.map((c) => c.body as { title?: string; body?: string; state?: string }),
+    queries: server.calls
+      .filter((c) => c.url.pathname.endsWith('/graphql'))
+      .map((c) => (c.body as { variables: Record<string, string> }).variables),
   };
 }
 
@@ -130,7 +135,7 @@ describe('monitor', () => {
     expect(body).toContain('missing headers: content-security-policy, strict-transport-security');
     expect(body).toContain('data is stale');
     expect(body).toContain('HTTP 503');
-    expect(body).toContain('Workers requests today: 80000');
+    expect(body).toContain('- **usage**: on 2026-12-23: Workers requests in the day: 80000');
     expect(body).toContain('<!-- failing:site,data,api,usage -->');
     expect(body + r.output).not.toMatch(/secret/);
   });
@@ -152,6 +157,39 @@ describe('monitor', () => {
     expect(r.writes).toEqual(['POST /issues/9/comments', 'PATCH /issues/9']);
     expect(r.bodies[1]).toEqual({ state: 'closed' });
     expect(r.output).toContain('below the alarm thresholds');
+  });
+
+  it('checks usage once a day, over the whole previous day', async () => {
+    for (const hour of [1, 12, 23]) {
+      const other = await run({ hour, env: ANALYTICS, analytics: usage(80_000) });
+      expect(other.queries).toEqual([]);
+      expect(other.writes).toEqual([]);
+    }
+    const due = await run({ env: ANALYTICS, analytics: usage(1) });
+    expect(due.queries).toEqual([
+      { account: 'a', start: '2026-12-23T00:00:00Z', end: '2026-12-23T23:59:59.999Z' },
+      { account: 'a', date: '2026-12-23' },
+    ]);
+  });
+
+  it('keeps a usage alarm open until a later daily check passes', async () => {
+    const body = '- **usage**: on 2026-12-23: Workers requests in the day: 80000\n\n<!-- failing:usage -->';
+    const issue = { number: 9, title: ISSUE_TITLE, body };
+    // Other hours, and a daily check that cannot be run, change nothing but the time.
+    for (const site of [
+      { hour: 7, env: ANALYTICS },
+      { env: ANALYTICS, analytics: () => json({ errors: [{ message: 'unknown field' }] }) },
+    ]) {
+      const r = await run({ ...site, issue });
+      expect(r.writes).toEqual(['PATCH /issues/9']);
+      expect(r.bodies[0]?.body).toContain('Workers requests in the day: 80000');
+      expect(r.bodies[0]?.body).toContain('<!-- failing:usage -->');
+    }
+    // Another check failing is added to it.
+    const api = await run({ hour: 7, env: ANALYTICS, apiStatus: 500, issue });
+    expect(api.bodies.at(-1)?.body).toContain('<!-- failing:api,usage -->');
+    const passed = await run({ env: ANALYTICS, analytics: usage(1), issue });
+    expect(passed.bodies.at(-1)).toEqual({ state: 'closed' });
   });
 
   it('skips usage when the analytics API cannot be queried', async () => {

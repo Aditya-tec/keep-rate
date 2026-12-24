@@ -1,4 +1,4 @@
-// Spec 3.3: today's account usage against the free-plan alarm thresholds, via the GraphQL Analytics API.
+// Spec 3.3: one UTC day's account usage against the free-plan alarm thresholds, via the GraphQL Analytics API.
 //
 // VERIFY: dataset and field names (workersInvocationsAdaptive, d1AnalyticsAdaptiveGroups,
 // d1StorageAdaptiveGroups) and that an "Account Analytics: Read" token may query them on the free plan.
@@ -114,13 +114,13 @@ export async function readUsage(options: UsageOptions): Promise<Usage> {
   };
 }
 
-/** One line per threshold that today's usage has passed. */
+/** One line per threshold that the day's usage has passed. */
 export function overThresholds(usage: Usage): string[] {
   const rows: [string, number, number][] = [
-    ['Workers requests today', usage.workerRequests, THRESHOLDS.workerRequests],
+    ['Workers requests in the day', usage.workerRequests, THRESHOLDS.workerRequests],
     ['Workers CPU p99 (microseconds)', usage.workerCpuP99Us, THRESHOLDS.workerCpuP99Us],
-    ['D1 rows read today', usage.d1RowsRead, THRESHOLDS.d1RowsRead],
-    ['D1 rows written today', usage.d1RowsWritten, THRESHOLDS.d1RowsWritten],
+    ['D1 rows read in the day', usage.d1RowsRead, THRESHOLDS.d1RowsRead],
+    ['D1 rows written in the day', usage.d1RowsWritten, THRESHOLDS.d1RowsWritten],
     ['Largest D1 database (bytes)', usage.d1LargestDatabaseBytes, THRESHOLDS.d1DatabaseBytes],
     ['D1 storage total (bytes)', usage.d1TotalBytes, THRESHOLDS.d1TotalBytes],
   ];

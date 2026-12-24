@@ -33,7 +33,15 @@ function message(title: string, text: string): void {
   );
 }
 
-function render(skill: SkillPublicStats): void {
+/** Whether this build has a badge file for the skill. */
+async function hasBadge(skill: SkillPublicStats): Promise<boolean> {
+  // A skill that is only collecting data has no number to show, so the index is not fetched for it.
+  if (skill.status === 'collecting' || !isSafeSlug(skill.slug)) return false;
+  const index = await getJson('/data/v1/badges-index.json');
+  return Array.isArray(index) && index.some((entry) => isRecord(entry) && entry.slug === skill.slug);
+}
+
+function render(skill: SkillPublicStats, badge: boolean): void {
   const name = sanitizeName(skill.name);
   document.title = `${name} · KeepRate`;
   const repo = repoUrl(skill.repo, skill.path);
@@ -52,7 +60,6 @@ function render(skill: SkillPublicStats): void {
   rows.push(['GitHub stars', formatInt(skill.stars)]);
   if (typeof skill.license === 'string') rows.push(['Licence', skill.license]);
   const install = installSnippet(skill.repo, skill.path);
-  const badge = skill.status !== 'collecting' && isSafeSlug(skill.slug);
 
   const children: Node[] = [
     el('h1', {}, name),
@@ -88,7 +95,7 @@ async function load(): Promise<void> {
   const shard = await getJson(`/data/v1/${skillsShardPathSync(id)}`);
   const skill = isRecord(shard) && Object.hasOwn(shard, id) ? parseSkill(shard[id]) : undefined;
   if (!skill) return message('Skill not found', 'This skill is not in the public catalog (yet).');
-  render(skill);
+  render(skill, await hasBadge(skill));
 }
 
 void load();

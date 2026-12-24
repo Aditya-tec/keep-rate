@@ -124,7 +124,7 @@ ADR-001 to ADR-012 are the initial decisions from spec 3.2. Later ADRs record wh
 
 - **Context:** A few spec details do not work as written with the current tools, or leave a gap.
 - **Decision:**
-  1. **Node 20 in the CLI matrix** installs the packed tarball and runs `--version`, `--help` and `privacy`. Vitest 5 needs Node 22.12 or newer, so unit tests run on 22, 24 and 26.
+  1. **Node 20 in the CLI matrix** installs the packed tarball and runs `--version`, `--help` and `privacy`. Vitest 5 needs Node 22.12 or newer, so unit tests run on 22, 24 and 26. The matrix starts Vitest with `node` directly: `pnpm run` puts the devEngines Node 26 first on PATH, which would test Node 26 on every matrix row.
   2. **Registry signatures** are checked with `pnpm audit signatures`. `npm audit signatures` cannot audit a pnpm-installed tree.
   3. **`CF_TOKEN_D1_JOBS` is also set in the `production` environment**, because the code-change publish job aggregates there (spec 11.4 lists only `data-publish` and `staging`).
   4. **`release-cli.yml` is split** into build, publish and GitHub-release jobs. Only publish has `id-token: write` and `attestations: write` (the attestation action needs both); only the release job has `contents: write`.
@@ -141,6 +141,16 @@ ADR-001 to ADR-012 are the initial decisions from spec 3.2. Later ADRs record wh
 - **Decision:** Launch with server `KR_POW_BITS=20` and `config.json` `powBits: 20`, within the spec's 16–28 range. The CLI solves with `node:crypto` plus a midstate `.copy()` across `worker_threads` (min(4, cpus − 1), at least 1), falling back to a single thread. Raise bits during an attack (RUNBOOK IR-3/IR-4).
 - **Alternatives:** Keep 22 bits and accept 10–20 s waits; WebAssembly SHA-256 (adds build complexity for about 2× at best).
 - **Consequences:** About 1M hashes per submission at launch, about 1 s on 4 threads. Sybil cost per fake install is lower than the spec assumed; the n ≥ 25, nets ≥ 10 thresholds, anomaly flags and probation remain the main defence.
+- **Amendment (2026-12-25): pure-JS solver.** The CLI no longer hashes with `node:crypto`. Worker threads and the single-thread fallback both use the protocol's `solvePowChunk` (pure-JS SHA-256 with a precomputed midstate). The worker source is `src/pow-worker.ts` bundled by esbuild into a static string at build time, so the CLI is still one readable file and there is one SHA-256 implementation. Difficulty is unchanged (20 bits). Measured on the owner's laptop, 30 solves of 20 bits each:
+
+  | Node | Threads | `node:crypto` midstate (before), mean / p90 | Pure JS (after), mean / p90 |
+  |---|---|---|---|
+  | 26.15.1 | 4 | 0.89 s / 2.40 s | 0.57 s / 1.38 s |
+  | 26.15.1 | 1 | 2.39 s / 5.83 s | 1.07 s / 2.83 s |
+  | 22.16.0 | 4 | 1.08 s / 2.53 s | 0.64 s / 1.30 s |
+  | 22.16.0 | 1 | 3.19 s / 7.03 s | 2.21 s / 5.58 s |
+
+  Both meet the 2–5 s target at 20 bits, including the single-thread fallback on average. The server is unaffected: it verifies one WebCrypto hash.
 
 ## ADR-019: Read `enabledPlugins` from settings files
 
@@ -160,3 +170,40 @@ ADR-001 to ADR-012 are the initial decisions from spec 3.2. Later ADRs record wh
 - **Context:** The code is pushed before the Cloudflare account, environments and secrets exist. Push-triggered deploy jobs would fail on every push and make GitHub auto-create unprotected `staging`/`production` environments.
 - **Decision:** Push-triggered jobs in `deploy-api.yml` and `publish.yml` run only when `vars.DEPLOYS_ENABLED == 'true'`. Scheduled jobs stay gated by `SCHEDULES_ENABLED` (ADR-017). Manual dispatch is unaffected.
 - **Consequences:** Create the environments with protection rules (H-02) BEFORE setting `DEPLOYS_ENABLED=true`.
+
+## ADR-022: Anti-manipulation revisions after adversarial review
+
+- **Context:** The adversarial review (spec 11.6 step 2) showed that the controls of spec 8.1 and 8.3 could be turned against honest users and authors: the identical-setup rule excluded ordinary users of a popular plugin (H1); one IP could put any or all published numbers "under review" (H2); an older repository with a copied name and description took over a skill's plugin and lock keys (H3); about 200 submissions broke publishing through badge files (H4); 30 installs on 10 networks bought rank 1 (M5); one repository could push the catalog over 10 MB (M3); a plugin could take another's keys through its `plugin.json` name (L1); and network exclusions did not follow the quarterly re-keying (L7).
+- **Decision** (replaces spec 8.3 step 3 and canonicalisation in 8.1 step 6, and the badge rule of 8.2):
+  1. **Unreviewed input can hold installs back, never remove a number or change a status.** `under_review` comes only from a moderator's `flag`.
+  2. One network bucket counts for at most `k = max(2, ceil(Σ min(count per bucket, 2) / 20))` installs of a skill, over the eligible installs after any burst hold-back; its keepers count in proportion (rounded). The sum is not the raw total, so a flood from one network cannot raise its own cap.
+  3. Burst (at least 20 installs, and over 60% of a skill's, first seen in the last 7 days): those are left out. If the skill was published within the last 45 days (`aggregates_weekly`) and the held-back sample is smaller than what was published, the last published `n` and `kept` stay.
+  4. Ranks, "Most starred" and "Stars vs kept" need `n ≥ 50` on 20+ networks. Published skills below that are at the end of `mostKept` without `keepRank`.
+  5. Identical setups are never excluded automatically and nothing writes to `moderation` but a moderator. Review candidates (20+ installs, 8+ skills, at least half on 2 networks or 60% on one day, not equal to one plugin's or repository's set; concentration; burst) go to `jobs/out/review-candidates.json`, with no install hashes. It gives the first 8 digits of a setup's signature; the full one for `admin:moderate sig` is `SELECT DISTINCT skills_sig FROM snapshots WHERE skills_sig LIKE '<8 digits>%'`.
+  6. `admin:moderate net` takes `<YYYY-Qn>:<bucket>` and applies to rows updated in that quarter.
+  7. The catalog has one entry per skill of every non-aggregator repository. Plugin and lock keys resolve in the repository they name; only an aggregator copy with the same `SKILL.md` blob SHA redirects. The canonical copy of a fingerprint (listed first, so the CLI's fingerprint match takes it) is chosen by: author, listed in `sources.yaml`, named by a listed marketplace, first seen by the crawler, stars. Repository age is not used. The choice is sticky (`crawl-state.json`, else the live catalog), an earlier choice gets its place back when it returns, and changes are reported as `canonicalChanges`. To move a canonical choice on purpose, blocklist the other repository.
+  8. Per repository at most 2,000 skills (named by a person) or 300 (found by search). Over 10 MB, the largest discovered repositories are left out with a warning; listed ones alone being too big still fails.
+  9. A new badge needs `n ≥ 5` on 3+ networks and no flag; at most 200 are added per run. An excluded skill's badge is not generated (its README links then 404) until `clear`. `sitedata` leaves out the newest badges to keep the build under 15,000 files and writes `jobs/out/ops-warnings.json`; `check-dist` warns above 15,000 and fails at 19,000.
+  10. A marketplace entry's plugin name outranks the plugin's own `plugin.json` name, which is ignored when it is another entry's name.
+  11. Mark runs are capped before every NFC in the jobs sanitisers (ADR-023 item 1).
+- **Alternatives:** Suppress on any anomaly (the attack in H2); keep the last good value only; higher proof-of-work bits; ranking by age-weighted installs.
+- **Consequences:** An honest skill needs 13 or more networks to count 25 installs. A catalog now holds copies, so the same name can appear for several repositories and the 10 MB limit is reached sooner. Volume from one network buys almost nothing (1,000 installs against 40 honest ones count as 3); the number of networks is what counts. Manipulating a ranking costs about 50 proofs of work, 20 networks and a week; `docs/METHODOLOGY.md` says so. The leaderboard note (spec Appendix A, the web copy) now states both bars.
+
+## ADR-023: Hardening after adversarial review (API, protocol, CLI)
+
+- **Context:** The adversarial review (spec 11.6 step 2) found quadratic NFC on long runs of combining marks (M2), a free D1 database that about 15,000 maximum submissions fill (M4), replayed first submissions inflating the contributor counter and passing the throttle (L2), `forget` trusting any 200 (L3), consent wording that suggested private skill counts are rounded (L4), receipt links holding hashes of private skills (L5), no manifest rollback protection (I2), a UNC guard bypass (I3) and gaps in the privacy wording (I5). Nothing is deployed yet, so the stored format can change without a data migration.
+- **Decision:**
+  1. Protocol caps every run of combining marks at 30 (the Unicode Stream-Safe length) before NFC, in `norm()` and `sanitizeName` (`capCombiningMarks`).
+  2. `snapshots.skills` holds one array `[id, u, c, e, m]` per skill, with `m` = 0 `fp`, 1 `lock`, 2 `plugin`. The column stays TEXT, so there is no migration. `GET /v1/snapshot` returns objects as before; the jobs aggregation reads the positions.
+  3. A global storage budget in bytes: `KR_NEW_INSTALL_BYTES_PER_HOUR` (4,000,000) and `KR_NEW_INSTALL_BYTES_PER_DAY` (60,000,000, rolling), kept in 24 reused rows of `counters` and checked inside the writing transaction. A new install is charged `skills + 256` bytes rounded up to whole 4096-byte pages, and at least `KR_NEW_INSTALL_MIN_CHARGE_BYTES` (4096); an update is charged only its growth, rounded up the same way. Over either cap, a new install or a growing update answers `503 unavailable`; other updates and all deletes always pass. No path writes more than 3 rows.
+  4. A contributor number is taken only for an install that is not stored yet, and the loser of a race gets `429`. This replaces the end of spec 7.2 step 11 (no upsert, no skipped number).
+  5. `forget` deletes the local identity only after `204`, or the API's own `404 not_found`.
+  6. The CLI refuses (exit 4) a signed manifest older than the cached one, when the cached one still verifies against its key ring. It uses the existing cache files only.
+  7. `isLocalAbsolute` refuses any two leading separators.
+  8. The consent text and privacy texts now say that exact totals reveal how many private skills there are, that receipt links hold short hashes, that `npx` contacts npm, that D1 Time Travel keeps deleted rows up to 7 days, and that `updated_minute` is stored. The payload (4.8), the receipt format and the 12.1 promise are unchanged; the `npx` qualification is a separate paragraph after the promise.
+- **Alternatives:** Refuse files with long mark runs; store catalog indexes instead of IDs (ties rows to one catalog version); a database size threshold instead of a rate budget; a count of new installs per hour (600 maximum rows an hour still add about 400 MB a day); a byte budget on new installs only (tiny rows could then be grown by update without limit); derive totals from the listed skills plus a bucketed remainder (changes what the totals mean); leave private skills out of receipts (changes `/r/`).
+- **Consequences:**
+  - Fingerprints differ only for text with more than 30 combining marks in a row. Other code that normalises untrusted text should use `capCombiningMarks` too.
+  - M4 is slowed, not solved. 500 MB over 60 MB a day is 8.3 days only if disk use matches the charge. Measured with `node:sqlite` (4 KB pages, not on D1), the worst case is a row with 0.9 to 3.8 KB of skills, which takes 4.7 KB for a 4096-byte charge. 60,000,000 / 4096 = 14,600 rows a day, times 4.7 KB = 69 MB a day, so the database fills in about 7 days (the monitor's 350 MB alarm after about 5). Maximum-size rows take about 8 days. Rows stay for 120 days, so this adds up. The response is the monitor's D1 storage alarm (it needs `CF_TOKEN_ANALYTICS`), moderation and the cleanup queries in `apps/api/README.md`.
+  - Whoever spends the budget keeps new installs and growing updates out, for up to a day with the daily cap.
+  - After a rollback of the site, CLIs that saw the newer data refuse the older one until the next publish.

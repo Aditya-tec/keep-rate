@@ -122,9 +122,16 @@ describe('inline script and style check', () => {
     ['<body ONLOAD = go()>', 'event handler attribute on <body>'],
     ['<a href="  JavaScript:alert(1)">x</a>', 'javascript: URL on <a>'],
     ['<a href="java&#x73;cript&colon;alert(1)">x</a>', 'javascript: URL on <a>'],
+    ['<a href="VBScript:x">y</a>', 'vbscript: URL on <a>'],
+    ['<iframe src="data:text/html,x"></iframe>', 'data: URL on <iframe>'],
+    ['<a href="data:image/svg+xml,x">y</a>', 'data: URL on <a>'],
     ['<!--><script>x()</script>', 'inline <script>'],
   ])('flags %s', (html, problem) => {
     expect(inlineViolations(`<main>${html}</main>`)).toContain(problem);
+  });
+
+  it('accepts a data: image', () => {
+    expect(inlineViolations('<img src="data:image/png;base64,AA==" alt="">')).toEqual([]);
   });
 
   it('copes with unfinished markup', () => {
@@ -197,10 +204,9 @@ describe('check-dist', () => {
 
   it('warns or fails on the file count', () => {
     expect(countProblems(15_000, 9000)).toEqual({ errors: [], warnings: [] });
-    // Badges push it over the runbook threshold.
-    expect(countProblems(15_001, 100).errors).toHaveLength(1);
-    // Over even without badges: a warning until the hard limit.
-    expect(countProblems(18_999, 100).warnings).toHaveLength(1);
+    // Over the runbook threshold is a warning, badges or not (ADR-022): only the hard limit fails.
+    expect(countProblems(15_001, 100)).toEqual({ errors: [], warnings: [expect.stringContaining('badge')] });
+    expect(countProblems(18_999, 9000).errors).toEqual([]);
     expect(countProblems(19_000, 0).errors).toHaveLength(1);
   });
 });

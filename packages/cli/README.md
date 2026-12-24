@@ -11,6 +11,9 @@ The report is computed on your machine. You get the used and unused skills, an e
 unused ones add to every turn, your archetype, and a "Skill Receipt" link whose data stays after the `#`, so
 your browser never sends it to a server.
 
+The link holds short hashes of your listed skills' names and descriptions, private ones included. Anyone who
+has it can test a guess against them, so share it knowingly (`--no-receipt` prints no link).
+
 The installed binary is called `keeprate`. It needs Node 20.11 or newer and has no dependencies.
 
 ## Privacy
@@ -21,6 +24,11 @@ The installed binary is called `keeprate`. It needs Node 20.11 or newer and has 
 
 With `npx` the commands above are `npx keeprate-cli share`, `npx keeprate-cli whoami --remote` and
 `npx keeprate-cli forget`.
+
+The promise is about what KeepRate itself does: `npx` itself contacts the npm registry to download the CLI.
+For a run with no network at all, install it once (`npm install -g keeprate-cli`) or see Deno below. A shared
+snapshot's totals are exact and include private skills, so they reveal how many private skills you have. A
+deleted snapshot can stay in the database's point-in-time history for up to 7 days.
 
 What is read: `SKILL.md` files; only the `skillUsage` key of `.claude.json`; only the `skillOverrides` and
 `enabledPlugins` keys of settings files; skill invocations and timestamps in recent transcripts; plugin

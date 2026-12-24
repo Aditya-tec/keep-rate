@@ -65,9 +65,12 @@ flowchart LR
 
 | ID | Threat | Controls | Residual risk |
 |---|---|---|---|
-| S1 | A script creates thousands of fake installs to boost a skill | PoW bound to install and body (SR-16); per-IP rate limit; per-install throttle; 24–48 h probation; publish thresholds n ≥ 25 and ≥ 10 network buckets; concentration, burst and identical-setup flags; Wilson lower bound | A patient attacker with many networks can still move rankings. Stated in the methodology. |
+| S1 | A script creates thousands of fake installs to boost a skill | PoW bound to install and body (SR-16); per-IP rate limit; per-install throttle; global new-install budget; 24–48 h probation; publish at n ≥ 25 on ≥ 10 network buckets, rank at n ≥ 50 on ≥ 20; one bucket counts for at most `max(2, ceil(Σ min(count, 2) / 20))` installs of a skill; new installs held back during a burst; Wilson lower bound | About 50 proofs of work, 20 networks and a week buy a rank, or move another skill's rate. Stated in the methodology. |
 | S2 | Someone acts on another user's snapshot | 32-byte secret sent only over TLS; server stores a peppered HMAC (SR-13) | Anyone who steals the local identity file can change or delete that snapshot |
 | S3 | A look-alike npm package or site impersonates KeepRate | Docs show the exact command `npx keeprate-cli` and the exact host | The unrelated npm package `keeprate` exists; people may type it by mistake (ADR-015) |
+| S4 | Fake installs are used to hide a competitor's number, or everyone's | No automatic signal removes a number or changes a status: it only holds installs back, and a published sample is never shrunk by a burst; "Under review" is a moderator's `flag` (ADR-022) | A manipulated number stays visible until someone reads the review list |
+| S5 | A copied skill takes over another's users, badge and install link | Plugin and lock keys resolve in the repository they name; only an identical aggregator copy redirects; canonical choice by role, listing and first sighting (never repository age), sticky across crawls, changes reported (ADR-022) | A user matched only by name and description goes to the canonical copy. On a first crawl with no listing, stars decide, and stars can be bought |
+| S6 | A plugin names itself after another plugin in the same marketplace to take its keys | The marketplace entry name outranks `plugin.json`, which is ignored when it is another entry's name | A marketplace owner can point its own entries anywhere |
 
 ### Tampering
 
@@ -101,7 +104,9 @@ flowchart LR
 | D1 | The API is flooded to exhaust the free quota | PoW before any D1 or limiter work; early rejects; Cloudflare DDoS protection; graceful 503; kill switch (SR-09, SR-10, SR-28) | **Every request to the Worker counts toward 100,000 a day, even rejected ones, and a `workers.dev` route has no free pre-Worker firewall.** A determined flood can stop submissions until 00:00 UTC. Pages, badges and the local CLI keep working. |
 | D2 | Reading with random secrets burns D1 reads | Format check, then the same per-IP limiter before D1 | Distributed sources |
 | D3 | The site is crawled or goes viral | Static only; no Worker in the Pages upload (SR-31) | — |
-| D4 | A hostile local file or fragment hangs the tool | Read and line caps, skill cap, zip-bomb guard (SR-19) | — |
+| D4 | A hostile local file or fragment hangs the tool | Read and line caps, skill cap, zip-bomb guard (SR-19); combining-mark runs capped before NFC | — |
+| D5 | Fake installs create so many badge files that publishing fails | A badge needs 5 installs on 3 networks; 200 new a run; excluded skills dropped; the newest left out above 15,000 files, so only the 19,000 hard limit fails (ADR-022) | With enough networks, later real badges can be crowded out |
+| D6 | One repository, or many, push `catalog.json` past 10 MB | 300 skills per discovered repository (2,000 per listed); the largest discovered ones are left out first | Many small repositories still crowd out large discovered ones; listed repositories alone over the limit stop the crawl for a person to fix |
 
 ### Elevation of privilege
 

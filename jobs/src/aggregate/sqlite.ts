@@ -53,6 +53,15 @@ export function sqliteQuery(db: DatabaseSync): QueryFn {
     db.prepare(sql).all(...params) as T[];
 }
 
+/** snapshots.skills stores each skill as [id, u, c, e, m]; these are the codes of `m`. */
+export const STORED_METHODS = ['fp', 'lock', 'plugin'] as const;
+
+export function storedSkills(skills: SnapshotInsert['skills']): string {
+  return JSON.stringify(
+    skills.map((s) => [s.id, s.u, s.c, s.e, Math.max(0, STORED_METHODS.indexOf(s.m as 'fp'))]),
+  );
+}
+
 export interface SnapshotInsert {
   installHash: string;
   firstDay: string;
@@ -89,7 +98,7 @@ export function insertSnapshots(db: DatabaseSync, rows: readonly SnapshotInsert[
       eligible,
       row.used ?? row.skills.filter((s) => s.e === 1 && s.u === 1).length,
       row.skillsSig,
-      JSON.stringify(row.skills),
+      storedSkills(row.skills),
     );
   });
   db.exec('COMMIT');

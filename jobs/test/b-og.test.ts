@@ -61,9 +61,13 @@ describe('templates (one snapshot each)', () => {
     ['skill', () => skillImage(HOST, skill)],
   ])('%s renders a deterministic 1200x630 PNG', async (_, node) => {
     const png = await renderPng(node(), fonts);
+    expect(png.subarray(0, 8).toString('hex')).toBe('89504e470d0a1a0a');
     expect(size(png)).toEqual([1200, 630]);
     expect(sha(await renderPng(node(), fonts))).toBe(sha(png));
-    // The SVG hash pins the layout; update the snapshot only after looking at the image.
+    // The SVG hash pins the layout; update the snapshot only after looking at the image. Only the SVG is
+    // pinned: satori is plain JS and WASM, so its output does not depend on the platform (these hashes were
+    // made on Windows and also pass on the Linux CI runner). The PNG bytes come from the native resvg
+    // binary of each platform, so they are only required to be deterministic on one machine.
     expect(sha(await renderSvg(node(), fonts))).toMatchSnapshot();
   });
 

@@ -137,8 +137,11 @@ export function decodeReceipt(fragment: string): ReceiptDecoding {
   return checkReceipt(parsed);
 }
 
+/** Without trailing slashes. A loop: the regular expression /\/+$/ is quadratic on long runs of slashes. */
 function originOf(siteOrigin: string): string {
-  return siteOrigin.replace(/\/+$/, '');
+  let end = siteOrigin.length;
+  while (siteOrigin[end - 1] === '/') end--;
+  return siteOrigin.slice(0, end);
 }
 
 export function receiptUrl(siteOrigin: string, receipt: Receipt): string {

@@ -107,6 +107,11 @@ describe('forget', () => {
     ['401', 401, apiError('unauthorized'), 6],
     ['a 404 that is not from the API', 404, '<html>There is nothing here yet</html>', 6],
     ['403', 403, 'blocked', 6],
+    ['a 200 block page from a proxy', 200, '<html>Access blocked by your proxy</html>', 7],
+    ['a 200 that claims success', 200, '{"ok":true}', 7],
+    ['a 202', 202, '', 7],
+    ['a redirect', 302, '', 7],
+    ["a 404 whose JSON is not the API's", 404, '{"error":"nope"}', 6],
   ])('SR-35: keeps the identity on %s', async (_name, status, body, code) => {
     const server = web();
     server.apiOverride = answer(status, body);

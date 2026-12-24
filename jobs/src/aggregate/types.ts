@@ -13,26 +13,46 @@ export interface ModerationRow {
   reason: string;
 }
 
-/** One skill over the deduplicated installs, plus the largest share of one network bucket. */
+/**
+ * One skill over the deduplicated installs. The first four counts are the ones that may be published: installs
+ * held back during a burst are left out and one network bucket counts for at most `netCap` installs (ADR-022).
+ */
 export interface SkillRow {
   skill_id: string;
   n: number;
   kept: number;
   nets: number;
-  /** Eligible installs first seen in the last 7 days. */
-  n_new7: number;
   /** Keepers with use-count bucket >= 3. */
   heavy: number;
-  /** Largest number of those n installs that share one network bucket. */
+  /** All eligible installs, before the burst hold-back and the per-network cap. */
+  n_raw: number;
+  /** Network buckets among those. */
+  nets_raw: number;
+  /** Of those, the ones first seen in the last 7 days. */
+  n_new7: number;
+  /** Largest number of the n_raw installs that share one network bucket, and that bucket. */
   max_net: number;
+  top_net: number;
+  /** The latest "YYYY-MM-DD" among the installs of that bucket (it names the bucket's quarter). */
+  top_day: string;
+  /** 1 while the new installs are held back. */
+  burst: number;
 }
 
-/** A group of installs with an identical large skill set. */
+/** A group of installs with an identical large skill set. Read for review only, never excluded by itself. */
 export interface ClusterRow {
   skills_sig: string;
   installs: number;
   /** Skills in the set. */
   size: number;
+  /** Network buckets the installs come from. */
+  nets: number;
+  /** Installs in the two largest of those buckets. */
+  top2_net: number;
+  /** Installs first seen on the busiest single UTC day. */
+  max_day: number;
+  /** JSON array of the set's skill IDs. */
+  ids: string;
 }
 
 /** Deduplicated installs grouped by their totals. */
@@ -46,6 +66,15 @@ export interface InstallRow {
 export interface BadgeRow {
   slug: string;
   skill_id: string;
+  first_day: string;
+}
+
+/** The latest weekly snapshot of a skill: the last good value of a published one. */
+export interface PreviousRow {
+  skill_id: string;
+  n: number;
+  kept: number;
+  iso_week: string;
 }
 
 export interface AggregateRows {
@@ -55,16 +84,48 @@ export interface AggregateRows {
   /** counters.contributor_no */
   contributors: number;
   badgesEver: BadgeRow[];
+  previous: PreviousRow[];
 }
 
-/** What the queries must leave out, and which clusters still need a moderation entry. */
+/** What the queries must leave out: moderator decisions only. */
 export interface Exclusions {
   sigs: string[];
-  nets: number[];
-  newClusters: ClusterRow[];
+  /** "YYYY-Qn:bucket": a bucket value only means something in the quarter it was computed in. */
+  nets: string[];
 }
 
+/** `concentration` and `burst` are notes for moderators; only `moderation` changes a skill's status. */
 export type AnomalyFlag = 'concentration' | 'burst' | 'moderation';
+
+export interface SkillCandidate {
+  id: string;
+  reasons: ('concentration' | 'burst')[];
+  /** Eligible installs before the hold-back and the cap, and the number that counts. */
+  installs: number;
+  counted: number;
+  nets: number;
+  newInstalls: number;
+  /** Installs of the largest network bucket, and that bucket as an `admin:moderate net` target. */
+  topNetInstalls: number;
+  topNet: string;
+}
+
+export interface ClusterCandidate {
+  /** First 8 hex digits of skills_sig. */
+  sig: string;
+  installs: number;
+  size: number;
+  nets: number;
+  topTwoNetInstalls: number;
+  sameDayInstalls: number;
+  reasons: ('net' | 'day')[];
+}
+
+/** jobs/out/review-candidates.json: for the owner. Holds no install hashes. */
+export interface ReviewCandidates {
+  skills: SkillCandidate[];
+  clusters: ClusterCandidate[];
+}
 
 /** Keep fields are present only when status is "published"; n only when published or unlocking. */
 export interface SkillAggregate {
@@ -77,10 +138,11 @@ export interface SkillAggregate {
   wilsonUpper?: number;
   heavy?: number;
   netsOk?: boolean;
+  /** Ranks and gap: only for published skills with n >= 50 on 20+ networks. */
   keepRank?: number;
   starsRank?: number;
   gap?: number;
-  /** Why a skill is under review. Internal: never copied into site data. */
+  /** Internal: never copied into site data. */
   flags?: AnomalyFlag[];
 }
 
@@ -95,10 +157,11 @@ export interface AggregateOutput {
   distribution: SiteDistribution;
   /** Catalog skills that have data or a manual moderation entry, sorted by id. */
   skills: SkillAggregate[];
-  /** Every slug that has a badge file: badges_ever plus the new ones. */
-  badges: { slug: string; skillId: string }[];
+  /** Every badge to generate: badges_ever plus the new ones, without excluded skills. */
+  badges: { slug: string; skillId: string; firstDay: string }[];
   /** Slugs to insert into badges_ever. */
   newBadges: { slug: string; skillId: string }[];
-  /** Clusters to log to moderation as "flag". */
-  newClusterFlags: ClusterRow[];
+  reviewCandidates: ReviewCandidates;
+  /** For jobs/out/ops-warnings.json. Counts only: no names, no hashes. */
+  warnings: string[];
 }

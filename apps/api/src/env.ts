@@ -24,6 +24,12 @@ export interface Env {
   KR_POW_BITS?: string;
   KR_MIN_CLIENT?: string;
   KR_SUBMISSIONS_PAUSED?: string;
+  /** Bytes that new installs and growing rows may add per UTC hour (ADR-023). Default 4000000. */
+  KR_NEW_INSTALL_BYTES_PER_HOUR?: string;
+  /** The same over a rolling 24 hours. Default 60000000. */
+  KR_NEW_INSTALL_BYTES_PER_DAY?: string;
+  /** What a new install is charged at least. Default 4096. */
+  KR_NEW_INSTALL_MIN_CHARGE_BYTES?: string;
   /** Short commit SHA reported by /v1/health. Empty means "use the SHA recorded by the build". */
   KR_VERSION?: string;
   /** Overrides the public keys embedded at build time (tests and local development). */
@@ -46,6 +52,17 @@ export function powBits(env: Env): number {
   const text = env.KR_POW_BITS ?? '';
   if (!/^\d{1,2}$/.test(text) || Number(text) > 40) return POW_DEFAULT_BITS;
   return Number(text);
+}
+
+/** A missing or unreadable value falls back to the default; "0" stores nothing new. */
+export function storageCaps(env: Env): { perHour: number; perDay: number; minCharge: number } {
+  const read = (text: string | undefined, fallback: number) =>
+    /^\d{1,9}$/.test(text ?? '') ? Number(text) : fallback;
+  return {
+    perHour: read(env.KR_NEW_INSTALL_BYTES_PER_HOUR, 4_000_000),
+    perDay: read(env.KR_NEW_INSTALL_BYTES_PER_DAY, 60_000_000),
+    minCharge: read(env.KR_NEW_INSTALL_MIN_CHARGE_BYTES, 4096),
+  };
 }
 
 export function minClientVersion(env: Env): string {

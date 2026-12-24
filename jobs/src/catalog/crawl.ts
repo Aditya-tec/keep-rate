@@ -5,6 +5,7 @@ import { fingerprintSync, isValidSkillId, parseSkillFile, sanitizeName } from '@
 import { fetchWithRetry, type RetryOptions, readCapped } from '../lib/fetch';
 import { type GitHubClient, GitHubError, GitHubRateLimitError } from '../lib/github';
 import { limiter } from '../lib/limit';
+import { DISCOVERED_REPO_MAX_SKILLS, LISTED_REPO_MAX_SKILLS } from './build';
 import { declaredSkillPaths, isPluginName, joinPath, parseMarketplace, pluginSkillDirs } from './marketplace';
 import { sanitizeDescription } from './sanitize';
 import type { Sources } from './sources';
@@ -34,6 +35,8 @@ export interface CrawlStats {
   staleFiles: number;
   cachedFiles: number;
   fetchedFiles: number;
+  /** Skills beyond the per-repository limit, never fetched. */
+  skippedOverCap: number;
   plugins: number;
   unresolvedPlugins: number;
 }
@@ -55,6 +58,8 @@ export interface CrawlOptions {
   fetchImpl?: typeof fetch | undefined;
   sleep?: RetryOptions['sleep'];
   log?: ((message: string) => void) | undefined;
+  /** Dates the first sighting of a skill. */
+  now?: Date | undefined;
 }
 
 interface Target {
@@ -62,6 +67,8 @@ interface Target {
   role: RepoRole;
   /** Named by a human (sources.yaml or a marketplace), so a fork is not skipped. */
   listed: boolean;
+  /** Named in sources.yaml. */
+  inSources?: boolean;
   meta?: RepoMeta;
 }
 
@@ -136,6 +143,7 @@ export async function crawl(options: CrawlOptions): Promise<CrawlResult> {
     staleFiles: 0,
     cachedFiles: 0,
     fetchedFiles: 0,
+    skippedOverCap: 0,
     plugins: 0,
     unresolvedPlugins: 0,
   };
@@ -237,56 +245,68 @@ export async function crawl(options: CrawlOptions): Promise<CrawlResult> {
     }
   }
 
-  async function skillsOf(meta: RepoMeta, files: TreeFile[]): Promise<FoundSkill[]> {
+  const today = (options.now ?? new Date()).toISOString().slice(0, 10);
+  state.firstSeen ??= {};
+  const firstSeen = state.firstSeen;
+
+  async function skillsOf(meta: RepoMeta, files: TreeFile[], cap: number): Promise<FoundSkill[]> {
     const previous = state.files[meta.repo] ?? {};
     const next: Record<string, FileState> = {};
+    const all = files
+      .filter((file) => file.path.endsWith('/SKILL.md'))
+      .sort((a, b) => (a.path < b.path ? -1 : 1));
+    if (all.length > cap) {
+      stats.skippedOverCap += all.length - cap;
+      warn(`${meta.repo}: ${all.length - cap} skills over the per-repository limit of ${cap} were left out`);
+    }
     const results = await Promise.all(
-      files
-        .filter((file) => file.path.endsWith('/SKILL.md'))
-        .map(async (file): Promise<FoundSkill | undefined> => {
-          const path = file.path.slice(0, -'/SKILL.md'.length);
-          const id = `gh:${meta.repo}:${path}`;
-          if (!isValidSkillId(id)) {
-            stats.invalidIds++;
-            warn(`${meta.repo}: skipped a skill folder whose path is not allowed in an ID: ${shown(path)}`);
-            return undefined;
-          }
-          if (file.size > SKILL_FILE_CAP) {
+      all.slice(0, cap).map(async (file): Promise<FoundSkill | undefined> => {
+        const path = file.path.slice(0, -'/SKILL.md'.length);
+        const id = `gh:${meta.repo}:${path}`;
+        if (!isValidSkillId(id)) {
+          stats.invalidIds++;
+          warn(`${meta.repo}: skipped a skill folder whose path is not allowed in an ID: ${shown(path)}`);
+          return undefined;
+        }
+        if (file.size > SKILL_FILE_CAP) {
+          stats.tooLarge++;
+          warn(`${meta.repo}: ${path}/SKILL.md is larger than ${SKILL_FILE_CAP} bytes`);
+          return undefined;
+        }
+        const folder = path.slice(path.lastIndexOf('/') + 1);
+        const cached = Object.hasOwn(previous, path) ? previous[path] : undefined;
+        let entry = cached?.sha === file.sha ? cached : undefined;
+        if (entry) stats.cachedFiles++;
+        else {
+          const content = await raw(meta, file.path, SKILL_FILE_CAP);
+          if (content.kind === 'ok') {
+            stats.fetchedFiles++;
+            const parsed = parseSkillFile(content.text, folder);
+            entry = {
+              sha: file.sha,
+              name: sanitizeName(parsed.name).trim() || sanitizeName(folder),
+              description: sanitizeDescription(parsed.description),
+              fp: fingerprintSync(parsed.name, parsed.description, hash),
+            };
+          } else if (content.kind === 'too_large') {
             stats.tooLarge++;
-            warn(`${meta.repo}: ${path}/SKILL.md is larger than ${SKILL_FILE_CAP} bytes`);
+            return undefined;
+          } else if (cached) {
+            stats.staleFiles++;
+            entry = cached;
+          } else {
+            stats.fileErrors++;
+            warn(`${meta.repo}: ${path}/SKILL.md could not be fetched (HTTP ${content.status})`);
             return undefined;
           }
-          const folder = path.slice(path.lastIndexOf('/') + 1);
-          const cached = Object.hasOwn(previous, path) ? previous[path] : undefined;
-          let entry = cached?.sha === file.sha ? cached : undefined;
-          if (entry) stats.cachedFiles++;
-          else {
-            const content = await raw(meta, file.path, SKILL_FILE_CAP);
-            if (content.kind === 'ok') {
-              stats.fetchedFiles++;
-              const parsed = parseSkillFile(content.text, folder);
-              entry = {
-                sha: file.sha,
-                name: sanitizeName(parsed.name).trim() || sanitizeName(folder),
-                description: sanitizeDescription(parsed.description),
-                fp: fingerprintSync(parsed.name, parsed.description, hash),
-              };
-            } else if (content.kind === 'too_large') {
-              stats.tooLarge++;
-              return undefined;
-            } else if (cached) {
-              stats.staleFiles++;
-              entry = cached;
-            } else {
-              stats.fileErrors++;
-              warn(`${meta.repo}: ${path}/SKILL.md could not be fetched (HTTP ${content.status})`);
-              return undefined;
-            }
-          }
-          next[path] = entry;
-          const { name, description, fp } = entry;
-          return { id, repo: meta.repo, path, folder, name, description, fp };
-        }),
+        }
+        next[path] = entry;
+        const { name, description, fp, sha } = entry;
+        const seen = Object.hasOwn(firstSeen, id) ? firstSeen[id] : undefined;
+        const since = seen?.[0] === fp ? seen[1] : today;
+        firstSeen[id] = [fp, since];
+        return { id, repo: meta.repo, path, folder, name, description, fp, sha, firstSeen: since };
+      }),
     );
     state.files[meta.repo] = next;
     return results.filter((s): s is FoundSkill => s !== undefined).sort((a, b) => (a.path < b.path ? -1 : 1));
@@ -324,9 +344,14 @@ export async function crawl(options: CrawlOptions): Promise<CrawlResult> {
       const entry: Crawled = {
         meta,
         role: target.role,
+        ...(target.inSources ? { listed: true } : {}),
         askedAs: key,
         files: tree.files,
-        skills: await skillsOf(meta, tree.files),
+        skills: await skillsOf(
+          meta,
+          tree.files,
+          target.listed ? LISTED_REPO_MAX_SKILLS : DISCOVERED_REPO_MAX_SKILLS,
+        ),
       };
       // Two names can resolve to one repository while both are in flight.
       if (crawled.has(meta.repo)) return;
@@ -374,7 +399,7 @@ export async function crawl(options: CrawlOptions): Promise<CrawlResult> {
   // Listed repositories first, so their roles win over discovery.
   const listed = new Map<string, Target>();
   for (const { repo, role } of sources.repos)
-    listed.set(repo.toLowerCase(), { name: repo, role, listed: true });
+    listed.set(repo.toLowerCase(), { name: repo, role, listed: true, inSources: true });
   const selected =
     limitRepos === undefined ? [...listed.values()] : [...listed.values()].slice(0, limitRepos);
   const targets = new Map(selected.map((t) => [t.name.toLowerCase(), t]));
@@ -383,13 +408,12 @@ export async function crawl(options: CrawlOptions): Promise<CrawlResult> {
   );
   for (const name of marketplaces) {
     if (!targets.has(name.toLowerCase()))
-      targets.set(name.toLowerCase(), { name, role: 'other', listed: true });
+      targets.set(name.toLowerCase(), { name, role: 'other', listed: true, inSources: true });
   }
   await crawlAll(targets.values());
-  if (limitRepos === undefined)
-    await crawlAll(await discover(new Set([...targets.keys(), ...crawled.keys()])));
 
-  // Marketplaces (step 5). Plugins can live in other repositories, which are crawled too.
+  // Marketplaces (step 5). Plugins can live in other repositories, which are crawled too, before discovery:
+  // a repository a marketplace names is not a discovered one.
   const catalogs = [];
   for (const name of marketplaces) {
     const home = byAskedName.get(name.toLowerCase());
@@ -400,6 +424,7 @@ export async function crawl(options: CrawlOptions): Promise<CrawlResult> {
     }
     const { plugins, skipped } = parseMarketplace(await rawJson(home.meta, MARKETPLACE_FILE));
     if (skipped > 0) warn(`${name}: ${skipped} plugin entries have an unusable name or source`);
+    home.marketplace = true;
     catalogs.push({ name, home, plugins });
   }
   if (limitRepos === undefined) {
@@ -411,11 +436,17 @@ export async function crawl(options: CrawlOptions): Promise<CrawlResult> {
       }
     }
     await crawlAll(external.values());
+    for (const name of external.keys()) {
+      const repo = byAskedName.get(name);
+      if (repo) repo.marketplace = true;
+    }
+    await crawlAll(await discover(new Set([...targets.keys(), ...external.keys(), ...crawled.keys()])));
   }
 
   const pluginRefs: CrawlResult['pluginRefs'] = [];
   for (const { name, home, plugins } of catalogs) {
     const marketplaceNames = new Set([name.toLowerCase(), home.meta.repo]);
+    const entryNames = new Set(plugins.map((plugin) => plugin.name));
     await Promise.all(
       plugins.map(async (plugin) => {
         const repo = plugin.source.repo ? byAskedName.get(plugin.source.repo.toLowerCase()) : home;
@@ -439,12 +470,20 @@ export async function crawl(options: CrawlOptions): Promise<CrawlResult> {
         );
         if (dirs.length === 0) return;
         stats.plugins++;
-        const pluginNames = new Set([plugin.name]);
-        if (isPluginName(manifest?.name)) pluginNames.add(manifest.name);
+        // The marketplace entry names the plugin. A name the plugin gives itself counts too, unless it is
+        // another entry's name: that would take over the other plugin's keys.
+        const pluginNames: { pluginName: string; byManifest?: true }[] = [{ pluginName: plugin.name }];
+        if (isPluginName(manifest?.name) && !entryNames.has(manifest.name))
+          pluginNames.push({ pluginName: manifest.name, byManifest: true });
         for (const skill of repo.skills.filter((s) => dirs.includes(s.path))) {
           for (const marketplace of marketplaceNames) {
-            for (const pluginName of pluginNames) {
-              const ref = { marketplace, plugin: pluginName, skillId: skill.id };
+            for (const { pluginName, byManifest } of pluginNames) {
+              const ref = {
+                marketplace,
+                plugin: pluginName,
+                skillId: skill.id,
+                ...(byManifest ? { byManifest } : {}),
+              };
               pluginRefs.push({ ...ref, skill: skill.name, byFolder: false });
               if (skill.folder !== skill.name)
                 pluginRefs.push({ ...ref, skill: skill.folder, byFolder: true });
@@ -457,10 +496,12 @@ export async function crawl(options: CrawlOptions): Promise<CrawlResult> {
 
   const repos = [...crawled.values()]
     .sort((a, b) => (a.meta.repo < b.meta.repo ? -1 : 1))
-    .map(({ meta, role, skills, askedAs }) => ({
+    .map(({ meta, role, listed, marketplace, skills, askedAs }) => ({
       meta,
       role,
       skills,
+      ...(listed ? { listed } : {}),
+      ...(marketplace ? { marketplace } : {}),
       ...(askedAs !== meta.repo ? { formerName: askedAs } : {}),
     }));
   return { repos, pluginRefs, stats, warnings };

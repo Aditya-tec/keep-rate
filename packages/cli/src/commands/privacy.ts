@@ -1,6 +1,13 @@
 // `keeprate privacy`: the promise (spec 12.1, verbatim) and the data inventory (12.2). No network.
 import type { Context } from '../context';
-import { COMMAND_NOTE, DATA_INVENTORY, DATA_READ, FOOTER_DISCLAIMER, PRIVACY_PROMISE } from '../copy';
+import {
+  COMMAND_NOTE,
+  DATA_INVENTORY,
+  DATA_READ,
+  FOOTER_DISCLAIMER,
+  PRIVACY_NOTES,
+  PRIVACY_PROMISE,
+} from '../copy';
 import { EXIT } from '../errors';
 import { locations } from '../paths';
 import { displayPath } from '../terminal';
@@ -12,6 +19,9 @@ export function privacyCommand(context: Context): number {
   context.print(context.paint.bold('The KeepRate privacy promise'));
   for (const paragraph of PRIVACY_PROMISE) context.print(`\n${paragraph}`);
   context.print(`\n${context.paint.dim(COMMAND_NOTE)}`);
+
+  heading('Also worth knowing');
+  for (const note of PRIVACY_NOTES) context.print(`\n  ${note}`);
 
   heading('What is read on your machine (read only)');
   for (const [source, use] of DATA_READ) context.print(`\n  ${source}\n    ${use}`);

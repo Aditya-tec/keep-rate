@@ -19,6 +19,9 @@ fictional `fx-*` catalog, even when a real crawl is in `jobs/out/catalog/` (whic
 | `names/<2hex>.json` | `NamesShard` (fp8 to name) | path: `namesShardPath(fp8)`. Two entries with one fp8: both left out |
 | `badges-index.json` | `BadgesIndex` | sorted by name; one entry per badge file |
 
+Catalog entries are one per skill and repository, so several can share a fingerprint; the canonical one comes
+first and names the `names/` entry.
+
 **Only non-empty shards are written. Treat a 404 on `skills/*` or `names/*` as an empty shard**
 (receipt page: "PRIVATE SKILL"; `/s/?id=`: unknown skill).
 
@@ -34,18 +37,28 @@ fictional `fx-*` catalog, even when a real crawl is in `jobs/out/catalog/` (whic
   `og/leaderboard.png`). All 1200x630. Written by `og`, not `sitedata`.
 - `_headers`: written by `headers`.
 
+## `jobs/out/` (not part of the site)
+
+| File | Written by | Notes |
+|---|---|---|
+| `review-candidates.json` | `aggregate` | `{ generatedAt, skills: [...], clusters: [...] }`: what the owner should look at. No install hashes. Changes nothing by itself |
+| `ops-warnings.json` | `sitedata` | `{ generatedAt, warnings: string[] }`, rewritten every run (badges deferred or left out); the publish workflow can open an `ops` issue when it is not empty |
+
 ## `apps/web/src/generated/` (build inputs)
 
 | File | Type |
 |---|---|
-| `leaderboard.json` | `LeaderboardData`. `mostKept`, `mostStarred`, `gap` hold the same published skills in three orders; `unlocking` has `n`, no keep fields |
+| `leaderboard.json` | `LeaderboardData`. `mostKept`: ranked skills by `keepRank`, then "published, not yet ranked" ones **without `keepRank`** (by `wilsonLower`); the web must not number those. `mostStarred`, `gap`: ranked skills only. `unlocking` has `n`, no keep fields |
 | `skill-pages.json` | `SkillPageData[]`, at most 2,000: published (by `keepRank`) first, then the most-starred others. `trend` is not produced (P1) |
 | `site.json` | `{ env: "production" \| "staging", site: string, api: string, generatedAt: string }` |
 
 ## Rules the web build can rely on
 
-- Keep fields (`keep`, `wilsonLower`, `wilsonUpper`, `heavy`, `netsOk`, `keepRank`, `starsRank`, `gap`) exist only when
-  `status === "published"`. `keep`, `wilson*` and `heavy` are fractions 0..1.
+- Keep fields (`keep`, `wilsonLower`, `wilsonUpper`, `heavy`, `netsOk`) exist only when `status === "published"`.
+  `keep`, `wilson*` and `heavy` are fractions 0..1.
+- `keepRank`, `starsRank` and `gap` come together, only for published skills with `n` >= 50 on 20+ networks (ADR-022).
+- `status === "under_review"` comes only from a moderator. A published or unlocking skill may have no badge file
+  (badges need 3+ networks, are capped per run and give way to the file budget): check `badges-index.json`.
 - `n` exists only for `published` and `unlocking`.
 - `gap = starsRank - keepRank` (positive: ranks higher by keep than by stars). Label it "Stars vs kept".
 - `name` is `sanitizeName`d and `description` is control-free and at most 300 chars, but **both are still untrusted

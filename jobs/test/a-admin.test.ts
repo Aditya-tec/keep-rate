@@ -25,7 +25,7 @@ describe('admin:moderate (SR-27)', () => {
       ['skill', 'gh:a/b:skills/x', 'exclude', '--reason', 'spam | <b>\nsecond line'],
       options,
     );
-    await moderateMain(['net', '65535', 'flag', '--reason=burst'], options);
+    await moderateMain(['net', '2026-Q4:65535', 'flag', '--reason=burst'], options);
     log.mockRestore();
     expect(server.calls[0]?.body).toEqual({
       sql: 'INSERT INTO moderation (created_at, target_type, target, action, reason) VALUES (?, ?, ?, ?, ?)',
@@ -33,7 +33,7 @@ describe('admin:moderate (SR-27)', () => {
     });
     expect(readFileSync(logFile, 'utf8')).toBe(
       `${LOG_HEADER}| ${NOW.toISOString()} | skill | gh:a/b:skills/x | exclude | spam \\| &lt;b> second line |\n` +
-        `| ${NOW.toISOString()} | net | 65535 | flag | burst |\n`,
+        `| ${NOW.toISOString()} | net | 2026-Q4:65535 | flag | burst |\n`,
     );
   });
 
@@ -52,14 +52,21 @@ describe('admin:moderate (SR-27)', () => {
       ['sig', 'xyz', 'flag', '--reason', 'r'],
       ['net', '65536', 'flag', '--reason', 'r'],
       ['net', '-1', 'flag', '--reason', 'r'],
+      // A bucket means nothing without its quarter.
+      ['net', '1', 'exclude', '--reason', 'r'],
+      ['net', '2026-Q5:1', 'exclude', '--reason', 'r'],
+      ['net', '2026-Q4:65536', 'exclude', '--reason', 'r'],
+      ['net', '2026-Q4:01', 'exclude', '--reason', 'r'],
       ['user', 'x', 'flag', '--reason', 'r'],
-      ['net', '1', 'delete', '--reason', 'r'],
-      ['net', '1', 'flag', 'extra', '--reason', 'r'],
-      ['net', '1', 'flag', '--force'],
-      ['net', '1', 'flag', '--reason', ' \u200b '],
-      ['net', '1', 'flag', '--reason', 'x'.repeat(501)],
+      ['net', '2026-Q4:1', 'delete', '--reason', 'r'],
+      ['net', '2026-Q4:1', 'flag', 'extra', '--reason', 'r'],
+      ['net', '2026-Q4:1', 'flag', '--force'],
+      ['net', '2026-Q4:1', 'flag', '--reason', ' \u200b '],
+      ['net', '2026-Q4:1', 'flag', '--reason', 'x'.repeat(501)],
     ];
     for (const argv of bad) expect(() => parseModeration(argv), argv.join(' ')).toThrow();
+    // An entry from before quarters can still be cleared.
+    expect(parseModeration(['net', '1', 'clear', '--reason', 'r']).target).toBe('1');
   });
 });
 

@@ -1,6 +1,6 @@
 ---
 import type { SkillPublicStats } from '@keeprate/protocol';
-import { LEADERBOARD_NOTE, SHARE_COMMAND } from '../copy';
+import { LEADERBOARD_NOTE, RANK_MIN_N, RANK_MIN_NETS, SHARE_COMMAND } from '../copy';
 import { leaderboard } from '../lib/data';
 import { formatDate, formatInt, formatPercent, formatUtcTime } from '../lib/format';
 import CommandBox from './CommandBox.astro';
@@ -15,7 +15,10 @@ const MAX_ROWS = 100;
 const { view } = Astro.props;
 const data = leaderboard();
 const lists = { kept: data.mostKept, stars: data.mostStarred, gap: data.gap };
-const rows = lists[view].slice(0, MAX_ROWS);
+// Only ranked skills are numbered. `mostKept` ends with the published ones that have no rank yet.
+const rows = lists[view].filter((s) => s.keepRank !== undefined).slice(0, MAX_ROWS);
+const unranked =
+  view === 'kept' ? data.mostKept.filter((s) => s.keepRank === undefined).slice(0, MAX_ROWS) : [];
 
 const keepCell = (s: SkillPublicStats) => {
   if (s.status === 'under_review') return 'Under review';
@@ -65,7 +68,7 @@ const captions = {
 {
   rows.length === 0 ? (
     <Fragment>
-      <p data-testid="empty">No skill has enough contributors for a published keep rate yet. Help unlock one:</p>
+      <p data-testid="empty">No skill has enough contributors for a rank yet. Help unlock one:</p>
       <CommandBox command={SHARE_COMMAND} />
     </Fragment>
   ) : (
@@ -142,6 +145,47 @@ const captions = {
         </tbody>
       </table>
     </div>
+  )
+}
+
+{
+  unranked.length > 0 && (
+    <section aria-labelledby="unranked">
+      <h2 id="unranked">Published, not yet ranked</h2>
+      <p>
+        These have a keep rate. A rank needs at least {RANK_MIN_N} contributors from {RANK_MIN_NETS} or more
+        networks.
+      </p>
+      <div class="table-wrap" role="region" aria-label="Unranked keep rates table" tabindex="0">
+        <table>
+          <caption>Published keep rates without a rank</caption>
+          <thead>
+            <tr>
+              <th scope="col">Skill</th>
+              <th scope="col" class="num">Keep rate</th>
+              <th scope="col" class="num">95% interval</th>
+              <th scope="col" class="num">n</th>
+              <th scope="col" class="num">Heavy use</th>
+              <th scope="col" class="num">Stars</th>
+            </tr>
+          </thead>
+          <tbody>
+            {unranked.map((skill) => (
+              <tr>
+                <th scope="row">
+                  <SkillLink skill={skill} />
+                </th>
+                <td class="num">{keepCell(skill)}</td>
+                <td class="num">{interval(skill)}</td>
+                <td class="num">{count(skill.n)}</td>
+                <td class="num">{percent(skill, skill.heavy)}</td>
+                <td class="num">{formatInt(skill.stars)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
   )
 }
 

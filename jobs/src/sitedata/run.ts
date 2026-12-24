@@ -1,6 +1,6 @@
 // pnpm sitedata [--fixture] (env KR_ENV, KR_CONFIG_JSON): spec 8.2 step 5.
 import { existsSync, readFileSync, rmSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { buildBloom, parseBloom, type RemoteConfig, sanitizeMessage } from '@keeprate/protocol';
 import { fixtureAggregate } from '../aggregate/fixture';
 import { AGGREGATE_FILE, loadCatalog } from '../aggregate/run';
@@ -14,6 +14,8 @@ import { buildSiteFiles, type SiteFiles } from './build';
 import { useFixtureCatalog } from './fixture-catalog';
 
 export const WEB_DIR = join(REPO_ROOT, 'apps', 'web');
+/** Written next to aggregate.json: things the owner should know (the publish workflow can open an issue). */
+export const OPS_WARNINGS_FILE_NAME = 'ops-warnings.json';
 /** Directories and files this job owns; they are cleared so nothing stale gets published. */
 const OWNED = [
   'public/data/v1',
@@ -102,13 +104,21 @@ export async function main(
   }
   if (aggregate?.schema !== 1) throw new Error(`no valid ${aggregateFile}: run "aggregate" first`);
 
+  const warnings = [...(aggregate.warnings ?? [])];
   const files = buildSiteFiles({
     ...source,
     aggregate,
     config,
     site: { env: target, ...loadOrigins(target) },
+    onWarning: (message) => warnings.push(message),
   });
   writeSiteFiles(deps.webDir ?? WEB_DIR, files);
+  // Rewritten on every run, so an old warning does not linger.
+  writeJson(join(dirname(aggregateFile), OPS_WARNINGS_FILE_NAME), {
+    generatedAt: aggregate.generatedAt,
+    warnings,
+  });
+  for (const warning of warnings) console.warn(`warning: ${warning}`);
 
   const under = (prefix: string) => [...files.keys()].filter((path) => path.startsWith(prefix)).length;
   console.log(

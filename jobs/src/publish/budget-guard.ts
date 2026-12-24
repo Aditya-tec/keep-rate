@@ -1,7 +1,8 @@
 // pnpm budget-guard (spec 8.2 step 2, ADR-010): keeps Pages deployments under 500 a month.
 //
 // VERIFY: GET /accounts/{account}/pages/projects/{project}/deployments?page=&per_page= (per_page at most
-// 25), newest first, with `created_on` per deployment and `result_info.total_pages`.
+// 25), newest first, with `created_on` and `environment` ("production" or "preview") per deployment, and
+// `result_info.total_pages`.
 import { fetchWithRetry, type RetryOptions } from '../lib/fetch';
 import { setOutput } from '../lib/files';
 import { createGitHub, createOpsIssue, findOpsIssue, updateIssue } from '../lib/github';
@@ -16,7 +17,17 @@ export const BUDGET_ISSUE_TITLE = 'Publish paused: Pages deploy budget';
 const PER_PAGE = 25;
 const MAX_PAGES = 200;
 
-export function decide(count: number, hourUtc: number): { proceed: boolean; reason: string } {
+const SLOT_MS = 6 * 3_600_000;
+
+/**
+ * Above SLOW_ABOVE there is one refresh per 6-hour UTC slot: at its opening hour, or later when nothing was
+ * deployed in the slot yet, because GitHub often starts scheduled runs late.
+ */
+export function decide(
+  count: number,
+  hourUtc: number,
+  deployedThisSlot: boolean,
+): { proceed: boolean; reason: string } {
   if (count > STOP_ABOVE) {
     return {
       proceed: false,
@@ -24,9 +35,9 @@ export function decide(count: number, hourUtc: number): { proceed: boolean; reas
     };
   }
   if (count > SLOW_ABOVE) {
-    const slot = SLOW_HOURS_UTC.includes(hourUtc);
-    const rule = `${count} deployments this month (over ${SLOW_ABOVE}): refresh only at 00, 06, 12, 18 UTC`;
-    return { proceed: slot, reason: rule };
+    const proceed = SLOW_HOURS_UTC.includes(hourUtc) || !deployedThisSlot;
+    const rule = `${count} deployments this month (over ${SLOW_ABOVE}): one refresh per 6-hour UTC slot`;
+    return { proceed, reason: rule };
   }
   return { proceed: true, reason: `${count} deployments this month` };
 }
@@ -42,12 +53,22 @@ export interface CountOptions {
 
 interface DeploymentsPage {
   success?: boolean;
-  result?: { created_on?: string }[];
+  result?: { created_on?: string; environment?: string }[];
   result_info?: { total_pages?: number };
 }
 
-/** Deployments of the Pages project created since the start of the current UTC month. */
-export async function countDeploymentsThisMonth(options: CountOptions): Promise<number> {
+export interface DeploymentSummary {
+  /** Deployments of any environment created since the start of the current UTC month. */
+  count: number;
+  /** A production deployment (not a staging preview) was created in the current 6-hour UTC slot. */
+  deployedThisSlot: boolean;
+}
+
+/** Reads the Pages project's deployments of the current UTC month. */
+export async function readDeployments(options: CountOptions): Promise<DeploymentSummary> {
+  // The epoch starts at midnight UTC, so multiples of 6 hours are the 00, 06, 12 and 18 o'clock slots.
+  const slotStart = Math.floor(options.now.getTime() / SLOT_MS) * SLOT_MS;
+  let deployedThisSlot = false;
   const monthStart = Date.UTC(options.now.getUTCFullYear(), options.now.getUTCMonth(), 1);
   const base = `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(options.accountId)}/pages/projects/${encodeURIComponent(options.project)}/deployments`;
   let count = 0;
@@ -63,11 +84,14 @@ export async function countDeploymentsThisMonth(options: CountOptions): Promise<
     }
     const recent = body.result.filter((d) => Date.parse(d.created_on ?? '') >= monthStart).length;
     count += recent;
+    deployedThisSlot ||= body.result.some(
+      (d) => d.environment !== 'preview' && Date.parse(d.created_on ?? '') >= slotStart,
+    );
     const totalPages = body.result_info?.total_pages;
     // Newest first: a page with nothing from this month means the rest is older too.
     if (body.result.length === 0 || recent === 0 || (totalPages !== undefined && page >= totalPages)) break;
   }
-  return count;
+  return { count, deployedThisSlot };
 }
 
 export interface BudgetDeps {
@@ -96,7 +120,7 @@ export async function main(
     /\.pages\.dev$/,
     '',
   );
-  const count = await countDeploymentsThisMonth({
+  const { count, deployedThisSlot } = await readDeployments({
     accountId: env.CF_ACCOUNT_ID,
     token: env.CF_TOKEN_PAGES,
     project,
@@ -104,7 +128,7 @@ export async function main(
     fetchImpl: deps.fetchImpl,
     sleep: deps.sleep,
   });
-  const { proceed, reason } = decide(count, now.getUTCHours());
+  const { proceed, reason } = decide(count, now.getUTCHours(), deployedThisSlot);
   console.log(`${reason}; proceed=${proceed}`);
   setOutput('proceed', String(proceed), env);
 

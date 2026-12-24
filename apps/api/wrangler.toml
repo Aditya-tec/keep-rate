@@ -28,6 +28,12 @@ KR_ENV = "staging"
 KR_POW_BITS = "20"
 KR_MIN_CLIENT = "1.0.0"
 KR_SUBMISSIONS_PAUSED = "false"
+# Bytes that new installs and growing rows may add, across everyone, per UTC hour and per rolling 24 hours
+# (ADR-023). Updates that do not grow a row, and deletes, are never held back.
+KR_NEW_INSTALL_BYTES_PER_HOUR = "4000000"
+KR_NEW_INSTALL_BYTES_PER_DAY = "60000000"
+# A new install is charged at least this; a growing row is charged in whole 4 KB pages.
+KR_NEW_INSTALL_MIN_CHARGE_BYTES = "4096"
 SITE_ORIGIN = "https://staging.keeprate-app.pages.dev"
 # Empty: /v1/health reports the commit SHA recorded by the build.
 KR_VERSION = ""
@@ -65,6 +71,12 @@ KR_ENV = "production"
 KR_POW_BITS = "20"
 KR_MIN_CLIENT = "1.0.0"
 KR_SUBMISSIONS_PAUSED = "false"
+# Bytes that new installs and growing rows may add, across everyone, per UTC hour and per rolling 24 hours
+# (ADR-023). Updates that do not grow a row, and deletes, are never held back.
+KR_NEW_INSTALL_BYTES_PER_HOUR = "4000000"
+KR_NEW_INSTALL_BYTES_PER_DAY = "60000000"
+# A new install is charged at least this; a growing row is charged in whole 4 KB pages.
+KR_NEW_INSTALL_MIN_CHARGE_BYTES = "4096"
 SITE_ORIGIN = "https://keeprate-app.pages.dev"
 KR_VERSION = ""
 

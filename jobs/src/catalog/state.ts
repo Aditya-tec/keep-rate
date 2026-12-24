@@ -29,6 +29,14 @@ export interface FileState {
   fp: string;
 }
 
+/** The sticky canonical choice for one fingerprint (ADR-022). */
+export interface CanonicalMemory {
+  /** What the last build chose. */
+  id: string;
+  /** Every ID that has been chosen, the first one first: it gets its place back when it returns. */
+  history: string[];
+}
+
 export interface CrawlState {
   version: 1;
   /** Cached parse results are only valid for the parser that produced them. */
@@ -36,6 +44,10 @@ export interface CrawlState {
   repos: Record<string, RepoState>;
   /** repo, then skill directory. */
   files: Record<string, Record<string, FileState>>;
+  /** Keyed by fingerprint. */
+  canonical?: Record<string, CanonicalMemory>;
+  /** Skill ID to [fingerprint, the day it was first seen with it]. */
+  firstSeen?: Record<string, [string, string]>;
 }
 
 /** Changes whenever the code that derives names, descriptions or fingerprints changes. */

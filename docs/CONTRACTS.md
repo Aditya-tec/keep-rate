@@ -71,7 +71,7 @@ Run tools through pnpm (`pnpm exec`, `pnpm run`, `pnpm --filter … exec`): the 
 - Run Vitest via pnpm so the project-local Node 26 is used.
 
 ## Decisions after wave 1
-- ADR-018 PoW: launch with server `KR_POW_BITS=20` and `config.json powBits: 20` (range 16..28 per spec). The CLI solves with `node:crypto` `createHash` + midstate `.copy()` across `worker_threads` (min(4, cpus−1), at least 1), falling back to single-thread. Measured ~300k H/s/thread on the owner's laptop → 20 bits ≈ 1 s on 4 threads.
+- ADR-018 PoW: launch with server `KR_POW_BITS=20` and `config.json powBits: 20` (range 16..28 per spec). The CLI solves with the protocol's pure-JS `solvePowChunk` (precomputed midstate) across `worker_threads` (min(4, cpus−1), at least 1), falling back to single-thread; the worker source is `src/pow-worker.ts` bundled into a static string (amendment of 2026-12-25). 20 bits ≈ 0.6 s on 4 threads on the owner's laptop.
 - Sanitiser: allow Unicode combining marks (`\p{M}`) so Devanagari etc. render, capped at 2 consecutive marks per base character (anti-"Zalgo").
 - Site data shapes: `packages/protocol/src/sitedata.ts` (SiteStats, SiteDistribution, SkillPublicStats, SkillsShard, BadgesIndex, ShieldsEndpoint, LeaderboardData, SkillPageData).
 - Manifest `generatedAt` is ISO-8601 UTC.

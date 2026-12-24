@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { type Analysis, analyze } from '../src';
 import { compareVersionNames } from '../src/discover';
+import { isLocalAbsolute } from '../src/util';
 import {
   daysAgo,
   iso,
@@ -549,6 +550,27 @@ describe('.claude.json and settings', () => {
   });
 });
 
+describe('isLocalAbsolute', () => {
+  it.each(['/h/code', 'C:\\code', 'c:/code', '/'])('accepts %j', (path) => {
+    expect(isLocalAbsolute(path)).toBe(true);
+  });
+
+  // Windows treats any two leading separators as the start of a UNC or device path.
+  it.each([
+    '\\\\host\\share',
+    '//host/share',
+    '/\\host\\share',
+    '\\/host/share',
+    '\\\\?\\C:\\x',
+    '//./pipe/x',
+    '\\code',
+    'code',
+    '',
+  ])('refuses %j', (path) => {
+    expect(isLocalAbsolute(path)).toBe(false);
+  });
+});
+
 describe('--all-projects', () => {
   const tree = {
     '/h/code/app/.claude/skills/here/SKILL.md': skillMd('here'),
@@ -560,6 +582,8 @@ describe('--all-projects', () => {
       toolLine('x', 3, { cwd: '/h/code/app' }),
       toolLine('x', 4, { cwd: '\\\\server\\share' }),
       toolLine('x', 5, { cwd: '//server/share' }),
+      toolLine('x', 5, { cwd: '/\\server\\share' }),
+      toolLine('x', 5, { cwd: '\\/server\\share' }),
       toolLine('x', 6, { cwd: 'relative/dir' }),
       toolLine('x', 7, { cwd: '' }),
       toolLine('x', 8, { cwd: 'C:\\gone' }),

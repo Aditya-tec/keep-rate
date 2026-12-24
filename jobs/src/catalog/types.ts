@@ -46,6 +46,10 @@ export interface FoundSkill {
   fp: string;
   /** Sanitised, at most 300 characters. */
   description: string;
+  /** Git blob SHA of SKILL.md, from the tree listing. */
+  sha?: string;
+  /** "YYYY-MM-DD" the crawler first saw this folder with this fingerprint. */
+  firstSeen?: string;
 }
 
 export interface CrawledRepo {
@@ -53,6 +57,10 @@ export interface CrawledRepo {
   formerName?: string;
   meta: RepoMeta;
   role: RepoRole;
+  /** Named in sources.yaml. */
+  listed?: boolean;
+  /** Home of a listed marketplace, or a plugin source one of them names. */
+  marketplace?: boolean;
   skills: FoundSkill[];
 }
 
@@ -62,4 +70,6 @@ export interface PluginRef {
   plugin: string;
   skill: string;
   skillId: string;
+  /** The plugin name comes from the plugin's own plugin.json, not from the marketplace entry. */
+  byManifest?: boolean;
 }

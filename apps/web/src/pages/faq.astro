@@ -1,6 +1,6 @@
 ---
 import { BADGE_MIN_N, PUBLISH_MIN_N, RETENTION_DAYS } from '@keeprate/protocol';
-import { REPO_URL } from '../copy';
+import { BADGE_MIN_NETS, RANK_MIN_N, RANK_MIN_NETS, REPO_URL } from '../copy';
 import Base from '../layouts/Base.astro';
 ---
 
@@ -16,6 +16,14 @@ import Base from '../layouts/Base.astro';
     Not unless you ask. The default command makes zero network requests. <code>npx keeprate-cli share</code> shows the
     exact anonymous snapshot and asks before sending it. See <a href="/privacy/">privacy</a>.
   </p>
+  <p>
+    <code>npx</code> itself contacts the npm registry to download the CLI. For a run with no network at all, install it
+    once with <code>npm install -g keeprate-cli</code> and run <code>keeprate</code>.
+  </p>
+  <p>
+    A shared snapshot holds exact totals that include private skills, so it reveals how many private skills you have,
+    never their names.
+  </p>
 
   <h2 id="keep-rate">What is keep rate?</h2>
   <p>
@@ -29,7 +37,8 @@ import Base from '../layouts/Base.astro';
   <h2 id="private">Why does my receipt say “PRIVATE SKILL”?</h2>
   <p>
     Only skills in the public catalog get a name. Your own skills, forks you edited and skills that have not been
-    indexed stay private: their names never appear in the link.
+    indexed stay private: their names never appear in the link. The link does hold a short hash of each name and
+    description, so anyone who has it can test a guess: share it knowingly.
   </p>
 
   <h2 id="too-new">Why is a skill marked NEW?</h2>
@@ -53,8 +62,10 @@ import Base from '../layouts/Base.astro';
 
   <h2 id="badge">Why does my skill have no badge or percentage?</h2>
   <p>
-    A badge exists once {BADGE_MIN_N} contributors have the skill installed. A percentage appears once at least {PUBLISH_MIN_N}
-    contributors from 10 or more networks have had it for 14 days.
+    A badge is made once {BADGE_MIN_N} contributors from {BADGE_MIN_NETS} or more networks have the skill installed. A
+    percentage appears once at least {PUBLISH_MIN_N} contributors from 10 or more networks have had it for 14 days, and a
+    place in the ranking once {RANK_MIN_N} from {RANK_MIN_NETS} or more networks have. One network counts for only a few
+    contributors.
   </p>
 
   <h2 id="package">Why <code>keeprate-cli</code> and not <code>keeprate</code>?</h2>

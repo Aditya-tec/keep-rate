@@ -4,7 +4,9 @@
 import path from 'node:path';
 import {
   type Catalog,
+  type KeyRing,
   type Manifest,
+  parseManifest,
   type RemoteConfig,
   selectKeyRing,
   utf8Decode,
@@ -109,18 +111,45 @@ async function verifiedFile(
   return bytes;
 }
 
+/**
+ * When the newest manifest this computer has accepted was generated: the one in the cache, if it is still
+ * signed by a key we trust here. Its age does not matter, so it is verified as of its own date.
+ */
+async function acceptedAt(cacheDir: string, keys: KeyRing): Promise<number> {
+  const manifestBytes = await readSmall(path.join(cacheDir, 'manifest.json'), MAX_MANIFEST_BYTES);
+  const signature = await readSmall(path.join(cacheDir, 'manifest.json.sig'), MAX_SIGNATURE_BYTES);
+  const cached = manifestBytes && parseManifest(manifestBytes);
+  if (!manifestBytes || !signature || !cached) return Number.NEGATIVE_INFINITY;
+  const checked = await verifyManifest({
+    manifestBytes,
+    sigBase64: utf8Decode(signature) ?? '',
+    keys,
+    now: Date.parse(cached.generatedAt),
+    verify: verifyEd25519,
+  });
+  return checked.ok ? Date.parse(cached.generatedAt) : Number.NEGATIVE_INFINITY;
+}
+
 export async function loadSiteData(context: Context, cacheDir: string): Promise<SiteData> {
   const { io, endpoints } = context;
   const manifestBytes = await download(context, 'manifest.json', MAX_MANIFEST_BYTES);
   const signature = await download(context, 'manifest.json.sig', MAX_SIGNATURE_BYTES);
+  const keys = selectKeyRing(io.build.publicKeys, { env: endpoints.keyEnv });
   const verified = await verifyManifest({
     manifestBytes,
     sigBase64: utf8Decode(signature) ?? '',
-    keys: selectKeyRing(io.build.publicKeys, { env: endpoints.keyEnv }),
+    keys,
     now: io.now(),
     verify: verifyEd25519,
   });
   if (!verified.ok) throw invalid(verified.reason);
+  // A signed manifest stays valid for days, so whoever serves the site could replay an older one (with a
+  // skill since blocklisted, say). The cache remembers the newest one accepted.
+  if (Date.parse(verified.manifest.generatedAt) < (await acceptedAt(cacheDir, keys))) {
+    throw invalid(
+      'older than data this computer already accepted; try again later, or clear the cache folder that "keeprate privacy" shows',
+    );
+  }
 
   const configBytes = await verifiedFile(context, verified.manifest, cacheDir, 'config.json');
   const catalogBytes = await verifiedFile(context, verified.manifest, cacheDir, 'catalog.json');

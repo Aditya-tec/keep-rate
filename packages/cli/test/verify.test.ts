@@ -127,6 +127,42 @@ describe('SR-08', () => {
     await expectRejected(web, /catalog\.json is not in the manifest/);
   });
 
+  it('refuses an older signed manifest than one already accepted, until the cache is cleared', async () => {
+    const web = webFor(home);
+    const dryRun = () => runCli(home, ['share', '--dry-run'], { web });
+    web.publish({ age: 1 });
+    expect((await dryRun()).code).toBe(0);
+    // The same data again, then newer data: both are fine.
+    expect((await dryRun()).code).toBe(0);
+    web.publish({ age: 0 });
+    expect((await dryRun()).code).toBe(0);
+
+    // Replaying yesterday's validly signed, unexpired manifest is a rollback.
+    web.publish({ age: 1 });
+    await expectRejected(web, /older than data this computer already accepted/);
+    await expectRejected(web, /keeprate privacy/);
+
+    const { cacheDir } = locations(home.env, process.platform);
+    await import('node:fs/promises').then((fs) => fs.rm(cacheDir, { recursive: true, force: true }));
+    expect((await dryRun()).code).toBe(0);
+  });
+
+  it('ignores a cached manifest that is not validly signed by a key it trusts', async () => {
+    const { cacheDir } = locations(home.env, process.platform);
+    const later = new Date(home.now.getTime() + 3_600_000).toISOString();
+    const web = webFor(home);
+    expect((await runCli(home, ['share', '--dry-run'], { web })).code).toBe(0);
+    const forged = JSON.stringify({ schema: 1, generatedAt: later, keyId: PRODUCTION_KEY.keyId, files: {} });
+    for (const content of [forged, 'not a manifest']) {
+      await writeFile(path.join(cacheDir, 'manifest.json'), content);
+      expect((await runCli(home, ['share', '--dry-run'], { web })).code).toBe(0);
+    }
+    // A manifest of the other environment's key does not count either.
+    const env = { KEEPRATE_SITE: STAGING_SITE };
+    const staging = webFor(home, { key: STAGING_KEY, age: 1 });
+    expect((await runCli(home, ['share', '--dry-run'], { web: staging, env })).code).toBe(0);
+  });
+
   it('downloads again when the cached copy was altered', async () => {
     const web = webFor(home);
     expect((await runCli(home, ['share', '--dry-run'], { web })).code).toBe(0);

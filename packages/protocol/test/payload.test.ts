@@ -55,7 +55,8 @@ describe('validatePayload', () => {
     ['unknown key', (p) => ({ ...p, secretKey: 'kr1_zzz' }), '$', 'unknown_key'],
     [
       '__proto__ key',
-      (p) => JSON.parse(JSON.stringify(p).replace('{', '{"__proto__":1,')),
+      // A literal "__proto__" key: only parsing text can create one.
+      (p) => JSON.parse(JSON.stringify(p).replace(/^\{/, '{"__proto__":1,')),
       '$',
       'unknown_key',
     ],

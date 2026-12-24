@@ -1,11 +1,13 @@
 // Spec 6.6: every string from disk or network is untrusted before it is displayed.
 import { MESSAGE_MAX_CHARS, NAME_MAX_CHARS } from './constants';
+import { capCombiningMarks } from './text';
 
 // Whole escape sequences, 7-bit (ESC x) and 8-bit (C1) forms: OSC; DCS/SOS/PM/APC; CSI; any other ESC.
-// Every alternative can always finish, so the expression never backtracks over long input.
+// Terminators are optional (a string sequence also ends before the next ESC or at the end of the text), so
+// every alternative can always finish and the expression never backtracks over long input.
 const ANSI =
   // biome-ignore lint/suspicious/noControlCharactersInRegex: matching control sequences is the point
-  /(?:\x1b\]|\x9d)[^\x07\x1b\x9c]*(?:\x07|\x9c|\x1b\\|(?=\x1b)|$)|(?:\x1b[PX^_]|[\x90\x98\x9e\x9f])[^\x1b\x9c]*(?:\x9c|\x1b\\|(?=\x1b)|$)|(?:\x1b\[|\x9b)[0-?]*[ -/]*[@-~]?|\x1b[ -/]*[0-~]?/g;
+  /(?:\x1b\]|\x9d)[^\x07\x1b\x9c]*(?:\x07|\x9c|\x1b\\)?|(?:\x1b[PX^_]|[\x90\x98\x9e\x9f])[^\x1b\x9c]*(?:\x9c|\x1b\\)?|(?:\x1b\[|\x9b)[0-?]*[ -/]*[@-~]?|\x1b[ -/]*[0-~]?/g;
 
 // C0, DEL, C1, bidi controls, zero-width characters and every other default-ignorable (invisible) code point.
 const INVISIBLE =
@@ -23,7 +25,8 @@ function strip(text: string): string {
  * dropped.
  */
 export function sanitizeName(name: string): string {
-  const clean = strip(name)
+  // Capped after stripping: removing an invisible character can join two runs of marks.
+  const clean = capCombiningMarks(strip(name))
     .normalize('NFC')
     .replace(/[^\p{L}\p{M}\p{N}\p{P}\p{S} ]/gu, '?')
     .replace(/^\p{M}+/u, '')

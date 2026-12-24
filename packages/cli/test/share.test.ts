@@ -15,7 +15,17 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { formatPayload } from '../src/commands/share';
 import { CONSENT_PROMPT, PENDING, WONT_COUNT_YET } from '../src/copy';
 import { locations } from '../src/paths';
-import { API, type FakeWeb, identityFile, type RunOptions, runCli, SITE, testBuild, webFor } from './helpers';
+import {
+  API,
+  catalogEntries,
+  FakeWeb,
+  identityFile,
+  type RunOptions,
+  runCli,
+  SITE,
+  testBuild,
+  webFor,
+} from './helpers';
 
 let home: ClaudeHome;
 beforeAll(async () => {
@@ -51,6 +61,17 @@ describe('--dry-run', () => {
     expect(stdout).not.toContain(WONT_COUNT_YET);
     expect(posts(web)).toEqual([]);
     expect(existsSync(identityFile(home))).toBe(false);
+  });
+
+  it('says that the exact totals give away how many private skills there are', async () => {
+    const hidden = home.expected.skills.slice(0, 3).map((skill) => skill.invokeName);
+    const web = new FakeWeb({ now: home.now, entries: catalogEntries(home, hidden) });
+    const { stdout } = await runCli(home, ['share', '--dry-run'], { web });
+    const payload = JSON.parse(stdout.slice(stdout.indexOf('{'), stdout.lastIndexOf('}') + 1));
+    // The difference is exact even though "unmatched" is rounded, so the consent text must say so.
+    expect(payload.totals.installed - payload.skills.length).toBeGreaterThan(0);
+    expect(stdout).toContain('How many you have IS revealed: "totals" counts every skill exactly');
+    expect(stdout).not.toContain('rounded count');
   });
 
   it('gives { payload, sha256 } for --json, with the exact bytes', async () => {

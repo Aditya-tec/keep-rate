@@ -21,14 +21,21 @@ import { runCli, SITE } from './helpers';
 
 describe('proof of work', () => {
   const job = { hour: 491_000, publicInstallId: 'abc', bodyHashHex: '0'.repeat(64), bits: 14 };
-  const check = async (nonce: string) =>
+  /** The server's check (WebCrypto, so independent of the solver's own SHA-256). */
+  const check = async (nonce: string, solved: typeof job = job) =>
     verifyPow({
-      header: formatPowHeader(job.hour, nonce),
-      nowSeconds: job.hour * 3600,
-      publicInstallId: job.publicInstallId,
-      bodyHashHex: job.bodyHashHex,
-      minBits: job.bits,
+      header: formatPowHeader(solved.hour, nonce),
+      nowSeconds: solved.hour * 3600,
+      publicInstallId: solved.publicInstallId,
+      bodyHashHex: solved.bodyHashHex,
+      minBits: solved.bits,
     });
+  class Refused {
+    constructor() {
+      throw new Error('ERR_ACCESS_DENIED');
+    }
+  }
+  const noWorkers = Refused as unknown as typeof Worker;
 
   it('is solved on worker threads', async () => {
     const solution = await solvePowFast(job, { threads: 3 });
@@ -39,14 +46,20 @@ describe('proof of work', () => {
   });
 
   it('falls back to this thread where workers are not allowed', async () => {
-    class Refused {
-      constructor() {
-        throw new Error('ERR_ACCESS_DENIED');
-      }
-    }
-    const solution = await solvePowFast(job, { Worker: Refused as unknown as typeof Worker });
+    const solution = await solvePowFast(job, { Worker: noWorkers });
     expect(solution.threads).toBe(0);
     expect((await check(solution.nonce)).ok).toBe(true);
+  });
+
+  it('finds the same nonce on a worker as on this thread, and the server accepts it', async () => {
+    // An id of the real length, so the midstate covers a whole block of the prefix.
+    const real = { ...job, publicInstallId: 'p'.repeat(43), bits: 17 };
+    const onWorker = await solvePowFast(real, { threads: 1 });
+    const here = await solvePowFast(real, { Worker: noWorkers });
+    expect([onWorker.threads, here.threads]).toEqual([1, 0]);
+    // Both walk the nonces in order, so both stop at the first one that works.
+    expect(onWorker.nonce).toBe(here.nonce);
+    expect((await check(onWorker.nonce, real)).ok).toBe(true);
   });
 
   it('falls back when the workers die', async () => {

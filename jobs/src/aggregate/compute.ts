@@ -1,4 +1,7 @@
-// Spec 8.3, the part done in Node. Pure: no I/O, no clock (the caller passes `now`).
+// Spec 8.3, the part done in Node, as revised by ADR-022. Pure: no I/O, no clock (the caller passes `now`).
+//
+// The rule behind the anti-manipulation code: input nobody has reviewed may hold installs back, but never
+// removes a published number and never changes a skill's status. Only a moderator does that.
 import {
   BADGE_MIN_N,
   type Catalog,
@@ -14,29 +17,53 @@ import {
 import type {
   AggregateOutput,
   AggregateRows,
-  AnomalyFlag,
+  ClusterCandidate,
   ClusterRow,
   Exclusions,
   InstallRow,
   ModerationRow,
   ModerationTarget,
   SkillAggregate,
+  SkillCandidate,
   SkillRow,
 } from './types';
 
-/** Identical-setup clusters: at least this many installs ... */
+/** Identical-setup review candidates: at least this many installs ... */
 export const CLUSTER_MIN_INSTALLS = 20;
-/** ... sharing a set of at least this many skills. */
+/** ... sharing a set of at least this many skills, and also concentrated on two networks or one day. */
 export const CLUSTER_MIN_SKILLS = 8;
+/** New installs are held back when there are at least this many and they are over 60% of a skill's. */
 export const BURST_MIN_NEW = 20;
+/**
+ * One network bucket counts for at most max(NET_CAP_MIN, ceil(m / NET_CAP_DIVISOR)) installs of a skill, where
+ * m adds up every bucket's installs, each only up to NET_CAP_MIN: a flood from one network cannot raise it.
+ */
+export const NET_CAP_MIN = 2;
+export const NET_CAP_DIVISOR = 20;
+/** A published skill is ranked only from this many counted installs on this many networks. */
+export const RANK_MIN_N = 50;
+export const RANK_MIN_NETS = 20;
+/** A new badge file needs BADGE_MIN_N installs on at least this many networks ... */
+export const BADGE_MIN_NETS = 3;
+/** ... and at most this many are added per run. */
+export const MAX_NEW_BADGES = 200;
+/** A weekly snapshot older than this is no longer a "last good value" (same age as a stale install). */
+export const PREVIOUS_MAX_AGE_DAYS = 45;
 /** Histogram bins below this count are merged into a neighbour. */
 export const MIN_BIN_COUNT = 5;
 
 /** badges_ever slugs become file paths, so only this shape is accepted. */
 const SLUG = /^[a-z0-9][a-z0-9-]*\/[a-z0-9._-]+\/[a-z0-9._-]+-[0-9a-f]{6}$/;
+/** "YYYY-Qn:bucket". A bare bucket number (the old form) is read as the current quarter only. */
+const NET_TARGET = /^(?:(\d{4}-Q[1-4]):)?(\d{1,5})$/;
 
 export function isSafeSlug(slug: string): boolean {
   return SLUG.test(slug) && slug.split('/').every((s) => s !== '.' && s !== '..');
+}
+
+/** "YYYY-Qn" of a "YYYY-MM-DD" day, as the API labels the key behind a network bucket. */
+export function quarterOf(day: string): string {
+  return `${day.slice(0, 4)}-Q${Math.ceil(Number(day.slice(5, 7)) / 3)}`;
 }
 
 /** The latest moderation row per target decides. */
@@ -55,28 +82,15 @@ function blocked(rows: Map<string, ModerationRow>, type: ModerationTarget): stri
     .sort();
 }
 
-/**
- * Installs to leave out: moderated setups and network buckets, plus identical large clusters that no
- * moderator has seen yet. A cluster whose latest entry is "clear" counts again and is not logged twice.
- */
-export function planExclusions(
-  clusters: readonly ClusterRow[],
-  moderation: readonly ModerationRow[],
-): Exclusions {
+/** Installs to leave out: the setups and network buckets a moderator has flagged or excluded. */
+export function planExclusions(moderation: readonly ModerationRow[], today: string): Exclusions {
   const latest = resolveModeration(moderation);
-  const sigs = new Set(blocked(latest, 'sig'));
-  const newClusters: ClusterRow[] = [];
-  for (const cluster of clusters) {
-    if (cluster.installs < CLUSTER_MIN_INSTALLS || cluster.size < CLUSTER_MIN_SKILLS) continue;
-    if (latest.has(`sig:${cluster.skills_sig}`)) continue;
-    sigs.add(cluster.skills_sig);
-    newClusters.push(cluster);
-  }
-  const nets = blocked(latest, 'net')
-    .filter((target) => /^\d{1,5}$/.test(target))
-    .map(Number)
-    .filter((net) => net <= 0xffff);
-  return { sigs: [...sigs].sort(), nets, newClusters };
+  const nets = blocked(latest, 'net').flatMap((target) => {
+    const match = NET_TARGET.exec(target);
+    const bucket = Number(match?.[2]);
+    return match && bucket <= 0xffff ? [`${match[1] ?? quarterOf(today)}:${bucket}`] : [];
+  });
+  return { sigs: blocked(latest, 'sig'), nets: [...new Set(nets)].sort() };
 }
 
 /** Merges the smallest bin under `min` into its smaller neighbour until none is left. */
@@ -151,24 +165,75 @@ export function isoWeek(date: Date): string {
 }
 
 const round = (x: number): number => Math.round(x * 10_000) / 10_000;
+const compare = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
-function anomalies(row: SkillRow | undefined): AnomalyFlag[] {
-  if (!row || row.n <= 0) return [];
-  const flags: AnomalyFlag[] = [];
+/** Why a moderator should look at a skill. Neither reason changes what is shown. */
+function reviewReasons(row: SkillRow): SkillCandidate['reasons'] {
+  const reasons: SkillCandidate['reasons'] = [];
   // Concentration only means something once there are enough installs to publish a number.
-  if (row.n >= PUBLISH_MIN_N && row.max_net * 10 > row.n * 3) flags.push('concentration');
-  if (row.n_new7 >= BURST_MIN_NEW && row.n_new7 * 5 > row.n * 3) flags.push('burst');
-  return flags;
+  if (row.n_raw >= PUBLISH_MIN_N && row.max_net * 10 > row.n_raw * 3) reasons.push('concentration');
+  if (row.burst) reasons.push('burst');
+  return reasons;
 }
 
-interface Published {
+/** The ID sets one plugin or one repository accounts for: many honest users have exactly these. */
+function bundleSets(catalog: Catalog): Set<string> {
+  const groups = new Map<string, Set<string>>();
+  const add = (group: string, id: string) => {
+    const ids = groups.get(group);
+    if (ids) ids.add(id);
+    else groups.set(group, new Set([id]));
+  };
+  for (const entry of catalog.entries) add(`repo ${entry.r}`, entry.id);
+  // Plugin keys are "marketplace|plugin|skill".
+  for (const [key, id] of Object.entries(catalog.plugins))
+    add(`plugin ${key.slice(0, key.lastIndexOf('|'))}`, id);
+  return new Set([...groups.values()].map((ids) => [...ids].sort().join('\n')));
+}
+
+/**
+ * Identical large setups worth a look: many installs of one set that is not simply a plugin or a repository,
+ * and that sit on at most two networks or all appeared on one day.
+ */
+function clusterCandidates(
+  clusters: readonly ClusterRow[],
+  catalog: Catalog,
+  latest: Map<string, ModerationRow>,
+): ClusterCandidate[] {
+  if (clusters.length === 0) return [];
+  const bundles = bundleSets(catalog);
+  return clusters.flatMap((cluster) => {
+    if (cluster.installs < CLUSTER_MIN_INSTALLS || cluster.size < CLUSTER_MIN_SKILLS) return [];
+    // A moderator has already decided about this one.
+    if (latest.has(`sig:${cluster.skills_sig}`)) return [];
+    const reasons: ClusterCandidate['reasons'] = [];
+    if (cluster.top2_net * 2 >= cluster.installs) reasons.push('net');
+    if (cluster.max_day * 5 >= cluster.installs * 3) reasons.push('day');
+    if (reasons.length === 0) return [];
+    const ids = JSON.parse(cluster.ids) as string[];
+    if (bundles.has([...new Set(ids)].sort().join('\n'))) return [];
+    return [
+      {
+        sig: cluster.skills_sig.slice(0, 8),
+        installs: cluster.installs,
+        size: cluster.size,
+        nets: cluster.nets,
+        topTwoNetInstalls: cluster.top2_net,
+        sameDayInstalls: cluster.max_day,
+        reasons,
+      },
+    ];
+  });
+}
+
+interface Ranked {
   skill: SkillAggregate;
   stars: number;
   lower: number;
 }
 
-function rank(published: Published[]): void {
-  const byKeep = [...published].sort(
+function rank(ranked: Ranked[]): void {
+  const byKeep = [...ranked].sort(
     (a, b) =>
       b.lower - a.lower || (b.skill.n as number) - (a.skill.n as number) || compare(a.skill.id, b.skill.id),
   );
@@ -176,16 +241,14 @@ function rank(published: Published[]): void {
     entry.skill.keepRank = i + 1;
   });
   // Equal stars share a rank (all skills of one repository have the same count).
-  const byStars = [...published].sort((a, b) => b.stars - a.stars);
+  const byStars = [...ranked].sort((a, b) => b.stars - a.stars);
   let current = 0;
   byStars.forEach((entry, i) => {
-    if (i === 0 || entry.stars !== (byStars[i - 1] as Published).stars) current = i + 1;
+    if (i === 0 || entry.stars !== (byStars[i - 1] as Ranked).stars) current = i + 1;
     entry.skill.starsRank = current;
     entry.skill.gap = current - (entry.skill.keepRank as number);
   });
 }
-
-const compare = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
 export function computeAggregate(
   rows: AggregateRows,
@@ -198,61 +261,106 @@ export function computeAggregate(
   const stars = new Map(catalog.entries.map((entry) => [entry.id, entry.st]));
   // Only exact catalog ids count (the API's bloom filter has false positives).
   const data = new Map(rows.skills.filter((r) => stars.has(r.skill_id)).map((r) => [r.skill_id, r]));
+  const previous = new Map(rows.previous.map((r) => [r.skill_id, r]));
   const ids = new Set(data.keys());
+  const excluded = new Set<string>();
   for (const row of latest.values()) {
-    if (row.target_type === 'skill' && row.action !== 'clear' && stars.has(row.target)) ids.add(row.target);
+    if (row.target_type !== 'skill' || row.action === 'clear') continue;
+    if (row.action === 'exclude') excluded.add(row.target);
+    if (stars.has(row.target)) ids.add(row.target);
   }
 
   const skills: SkillAggregate[] = [];
-  const published: Published[] = [];
-  const badges = new Map<string, string>();
+  const ranked: Ranked[] = [];
+  const candidates: SkillCandidate[] = [];
+  const badges = new Map<string, { skillId: string; firstDay: string }>();
   for (const badge of rows.badgesEver) {
-    if (isSafeSlug(badge.slug)) badges.set(badge.slug, badge.skill_id);
+    if (isSafeSlug(badge.slug))
+      badges.set(badge.slug, { skillId: badge.skill_id, firstDay: badge.first_day });
   }
-  const newBadges: { slug: string; skillId: string }[] = [];
+  const wanted: { slug: string; skillId: string; n: number; nets: number }[] = [];
 
   for (const id of [...ids].sort()) {
     const action = latest.get(`skill:${id}`)?.action;
     if (action === 'exclude') continue;
     const row = data.get(id);
-    const n = row?.n ?? 0;
 
-    if (n >= BADGE_MIN_N) {
-      const slug = slugForIdSync(id);
-      if (!badges.has(slug)) {
-        badges.set(slug, id);
-        newBadges.push({ slug, skillId: id });
-      }
-    }
+    // Holding new installs back must not take away, or shrink, a number that is already public: while the
+    // burst lasts, the last published one stays.
+    const prior = previous.get(id);
+    const carried =
+      row !== undefined &&
+      row.burst === 1 &&
+      prior !== undefined &&
+      prior.n >= PUBLISH_MIN_N &&
+      row.n < prior.n &&
+      row.n_raw >= PUBLISH_MIN_N &&
+      row.nets_raw >= PUBLISH_MIN_NETS;
+    const n = carried ? prior.n : (row?.n ?? 0);
+    const nets = row?.nets ?? 0;
 
-    const flags = anomalies(row);
-    if (action === 'flag') flags.unshift('moderation');
-
-    if (flags.length > 0) {
-      skills.push({ id, status: 'under_review', flags });
-    } else if (row && n >= PUBLISH_MIN_N && row.nets >= PUBLISH_MIN_NETS) {
-      const kept = Math.min(Math.max(row.kept, 0), n);
-      const interval = wilson(kept, n);
-      const skill: SkillAggregate = {
+    const reasons = row ? reviewReasons(row) : [];
+    if (row && reasons.length > 0 && action !== 'flag') {
+      candidates.push({
         id,
-        status: 'published',
-        n,
-        kept,
-        keep: round(interval.p),
-        wilsonLower: round(interval.lower),
-        wilsonUpper: round(interval.upper),
-        heavy: kept > 0 ? round(Math.min(row.heavy, kept) / kept) : 0,
-        netsOk: true,
-      };
-      skills.push(skill);
-      published.push({ skill, stars: stars.get(id) as number, lower: interval.lower });
-    } else if (n >= PROGRESS_MIN_N && n < PUBLISH_MIN_N) {
-      skills.push({ id, status: 'unlocking', n });
-    } else {
-      skills.push({ id, status: 'collecting' });
+        reasons,
+        installs: row.n_raw,
+        counted: row.n,
+        nets: row.nets_raw,
+        newInstalls: row.n_new7,
+        topNetInstalls: row.max_net,
+        topNet: `${quarterOf(row.top_day)}:${row.top_net}`,
+      });
     }
+
+    if (n >= BADGE_MIN_N && nets >= BADGE_MIN_NETS && action !== 'flag') {
+      const slug = slugForIdSync(id);
+      if (!badges.has(slug)) wanted.push({ slug, skillId: id, n, nets });
+    }
+
+    let skill: SkillAggregate;
+    if (action === 'flag') {
+      skill = { id, status: 'under_review', flags: ['moderation', ...reasons] };
+    } else {
+      if (carried || (n >= PUBLISH_MIN_N && nets >= PUBLISH_MIN_NETS)) {
+        const kept = Math.min(Math.max(carried ? prior.kept : (row?.kept ?? 0), 0), n);
+        const interval = wilson(kept, n);
+        const keepers = row?.kept ?? 0;
+        skill = {
+          id,
+          status: 'published',
+          n,
+          kept,
+          keep: round(interval.p),
+          wilsonLower: round(interval.lower),
+          wilsonUpper: round(interval.upper),
+          heavy: keepers > 0 ? round(Math.min(row?.heavy ?? 0, keepers) / keepers) : 0,
+          netsOk: true,
+        };
+        if (n >= RANK_MIN_N && nets >= RANK_MIN_NETS)
+          ranked.push({ skill, stars: stars.get(id) as number, lower: interval.lower });
+      } else if (n >= PROGRESS_MIN_N && n < PUBLISH_MIN_N) {
+        skill = { id, status: 'unlocking', n };
+      } else {
+        skill = { id, status: 'collecting' };
+      }
+      if (reasons.length > 0) skill.flags = reasons;
+    }
+    skills.push(skill);
   }
-  rank(published);
+  rank(ranked);
+
+  // The widest-used skills get their badges first; the rest wait for a later run.
+  wanted.sort((a, b) => b.nets - a.nets || b.n - a.n || compare(a.skillId, b.skillId));
+  const newBadges = wanted.slice(0, MAX_NEW_BADGES).map(({ slug, skillId }) => ({ slug, skillId }));
+  for (const { slug, skillId } of newBadges)
+    badges.set(slug, { skillId, firstDay: generatedAt.slice(0, 10) });
+  const warnings: string[] = [];
+  if (wanted.length > newBadges.length) {
+    warnings.push(
+      `badges: ${wanted.length - newBadges.length} new badges deferred (at most ${MAX_NEW_BADGES} a run)`,
+    );
+  }
 
   return {
     schema: 1,
@@ -262,8 +370,16 @@ export function computeAggregate(
     activeContributors: rows.installs.reduce((sum, row) => sum + row.installs, 0),
     distribution: distributionFrom(rows.installs, generatedAt),
     skills,
-    badges: [...badges].sort(([a], [b]) => compare(a, b)).map(([slug, skillId]) => ({ slug, skillId })),
+    // Badges of excluded skills are not generated; badges_ever keeps them, so "clear" brings them back.
+    badges: [...badges]
+      .filter(([, badge]) => !excluded.has(badge.skillId))
+      .sort(([a], [b]) => compare(a, b))
+      .map(([slug, badge]) => ({ slug, ...badge })),
     newBadges,
-    newClusterFlags: planExclusions(rows.clusters, moderation).newClusters,
+    reviewCandidates: {
+      skills: candidates,
+      clusters: clusterCandidates(rows.clusters, catalog, latest),
+    },
+    warnings,
   };
 }

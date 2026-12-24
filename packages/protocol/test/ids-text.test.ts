@@ -2,13 +2,16 @@ import { createHash } from 'node:crypto';
 import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import {
+  capCombiningMarks,
   fingerprint,
   fingerprintSync,
   fp8,
   isValidSkillId,
   norm,
+  parseSkillFile,
   parseSkillId,
   SKILL_ID_REGEX,
+  sanitizeName,
   slugForId,
   slugForIdSync,
   slugSegment,
@@ -114,5 +117,40 @@ describe('text normalisation and fingerprint', () => {
         expect(await fingerprint(name, description)).toBe(value);
       }),
     );
+  });
+});
+
+describe('runs of combining marks (ADR-023)', () => {
+  // Two canonical classes, in the order NFC has to swap: the quadratic case.
+  const reorder = (n: number) => '\u0301'.repeat(n / 2) + '\u0316'.repeat(n / 2);
+
+  it('are capped at 30, and shorter text is untouched', () => {
+    const thirty = `a${'\u0316'.repeat(30)}b${'\u093f'.repeat(30)}`;
+    expect(capCombiningMarks(thirty)).toBe(thirty);
+    expect(capCombiningMarks(`a${'\u0316'.repeat(31)}b${'\u0316'.repeat(90)}c`)).toBe(
+      `a${'\u0316'.repeat(30)}b${'\u0316'.repeat(30)}c`,
+    );
+    // Only pathological text normalises (and so fingerprints) differently than plain NFC would.
+    expect(norm(thirty)).toBe(thirty.normalize('NFC').toLowerCase());
+    expect(norm(`x${'\u0316'.repeat(31)}`)).toBe(`x${'\u0316'.repeat(30)}`);
+  });
+
+  it('cannot stall parsing, sanitising or fingerprinting a 64K-mark SKILL.md', () => {
+    const file = `---\nname: a${reorder(32_000)}\ndescription: b${reorder(32_000)}\n---\n`;
+    const start = performance.now();
+    const meta = parseSkillFile(file, 'folder');
+    const shown = sanitizeName(meta.name);
+    sanitizeName(meta.description);
+    const fp = fingerprintSync(meta.name, meta.description);
+    expect(performance.now() - start).toBeLessThan(1000);
+    expect(Array.from(shown).length).toBeLessThanOrEqual(3);
+    expect(fp).toMatch(/^[0-9a-f]{32}$/);
+  });
+
+  it('are capped after invisible characters are stripped, so they cannot be smuggled past', () => {
+    const joined = `a${`${'\u0301'.repeat(30)}\u200b${'\u0316'.repeat(30)}\u200b`.repeat(1000)}`;
+    const start = performance.now();
+    sanitizeName(joined);
+    expect(performance.now() - start).toBeLessThan(1000);
   });
 });

@@ -9,6 +9,7 @@ import {
   PUBLISH_MIN_N,
   type SkillPageData,
 } from '@keeprate/protocol';
+import { RANK_MIN_N, RANK_MIN_NETS } from '../aggregate/compute';
 
 export const WIDTH = 1200;
 export const HEIGHT = 630;
@@ -230,7 +231,11 @@ export interface LeaderboardImageData {
 
 export function leaderboardData(board: LeaderboardData): LeaderboardImageData {
   return {
-    top: board.mostKept.slice(0, 5).map((s) => ({ name: s.name, keep: s.keep ?? 0, n: s.n ?? 0 })),
+    // Ranked skills only: the image numbers them.
+    top: board.mostKept
+      .filter((s) => s.keepRank !== undefined)
+      .slice(0, 5)
+      .map((s) => ({ name: s.name, keep: s.keep ?? 0, n: s.n ?? 0 })),
     unlocking: board.unlocking.length,
   };
 }
@@ -254,7 +259,10 @@ export function leaderboardImage(host: string, data: LeaderboardImageData): OgNo
   );
   const empty = [
     text('Collecting data.', { fontSize: 56, fontWeight: 700 }),
-    text(`A skill appears once ${PUBLISH_MIN_N} installs are counted.`, { fontSize: 30, marginTop: 20 }),
+    text(`A skill is ranked from ${RANK_MIN_N} installs on ${RANK_MIN_NETS} networks.`, {
+      fontSize: 30,
+      marginTop: 20,
+    }),
     text(`${data.unlocking} skills are unlocking.`, { fontSize: 30, marginTop: 8, color: GREEN }),
   ];
   return paper(

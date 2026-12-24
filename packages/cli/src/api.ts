@@ -48,7 +48,9 @@ export async function callApi(
     throw error;
   }
   const body = parseBody(text);
-  if (status === 200 || status === 204) return { kind: 'ok', body };
+  // Only the API's own success status counts. A proxy or captive portal answering 200 to a DELETE confirms
+  // nothing, and must not make "forget" throw away the identity (SR-35).
+  if (status === (method === 'DELETE' ? 204 : 200)) return { kind: 'ok', body };
   if (status === 404 && body?.error === 'not_found') return { kind: 'not_found' };
   if (status === 429 || status < 400 || status >= 500 || OVER_QUOTA.test(text)) return { kind: 'busy' };
   const code = typeof body?.error === 'string' && /^[a-z_]{1,40}$/.test(body.error) ? body.error : 'error';

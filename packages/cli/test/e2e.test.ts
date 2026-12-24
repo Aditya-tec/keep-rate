@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { type ClaudeHome, childEnv, makeClaudeHome } from '@keeprate/testkit';
 import { build } from 'esbuild';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { defines } from '../build-info.mjs';
 import { managedDirs } from '../src/paths';
 import { FakeWeb, testBuild, webFor } from './helpers';
 
@@ -252,6 +253,7 @@ globalThis.fetch = fail;
         format: 'esm',
         target: 'node20.11',
         define: {
+          ...defines(),
           __KR_BUILD__: JSON.stringify(testBuild({ origins: { production: local, staging: local } })),
         },
       });

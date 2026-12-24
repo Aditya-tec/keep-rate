@@ -11,6 +11,7 @@ import {
   isSafeSlug,
   mergeBins,
   planExclusions,
+  quarterOf,
 } from '../src/aggregate/compute';
 import { loadAggregateRows, loadModeration, writeAggregateResults } from '../src/aggregate/queries';
 import { loadCatalog, main } from '../src/aggregate/run';
@@ -39,12 +40,14 @@ function catalogOf(count: number, stars: (i: number) => number = () => 1): Catal
   };
 }
 
+/** One query row; the raw counts follow n and nets unless given. */
 function row(i: number, over: Partial<SkillRow> = {}): SkillRow {
-  return { skill_id: skillId(i), n: 40, kept: 20, nets: 40, n_new7: 0, heavy: 5, max_net: 1, ...over };
+  const base = { skill_id: skillId(i), n: 40, kept: 20, nets: 40, n_new7: 0, heavy: 5, max_net: 1, ...over };
+  return { n_raw: base.n, nets_raw: base.nets, top_net: 7, top_day: TODAY, burst: 0, ...base };
 }
 
 function rows(skills: SkillRow[], over: Partial<AggregateRows> = {}): AggregateRows {
-  return { skills, clusters: [], installs: [], contributors: 0, badgesEver: [], ...over };
+  return { skills, clusters: [], installs: [], contributors: 0, badgesEver: [], previous: [], ...over };
 }
 
 let moderationId = 0;
@@ -89,24 +92,40 @@ describe('computeAggregate thresholds', () => {
   });
 });
 
-describe('anomaly flags and moderation', () => {
-  it('flags network concentration only above 30% and only at publishable sizes', () => {
-    expect(only([row(0, { n: 40, max_net: 13 })])[0]?.status).toBe('under_review');
-    expect(only([row(0, { n: 40, max_net: 12 })])[0]?.status).toBe('published');
-    expect(only([row(0, { n: 6, nets: 3, max_net: 4 })])[0]?.status).toBe('unlocking');
+describe('review flags and moderation', () => {
+  it('notes network concentration without changing what is shown', () => {
+    const output = computeAggregate(rows([row(0, { n: 40, max_net: 13 })]), catalogOf(10), [], NOW);
+    expect(output.skills[0]).toMatchObject({ status: 'published', n: 40, flags: ['concentration'] });
+    expect(output.reviewCandidates.skills).toEqual([
+      expect.objectContaining({
+        id: skillId(0),
+        reasons: ['concentration'],
+        topNet: '2026-Q4:7',
+        topNetInstalls: 13,
+      }),
+    ]);
+    // Only above 30%, and only at publishable sizes.
+    expect(only([row(0, { n: 40, max_net: 12 })])[0]?.flags).toBeUndefined();
+    expect(only([row(0, { n: 6, nets: 3, max_net: 4 })])[0]?.flags).toBeUndefined();
   });
 
-  it('flags a burst of new installs', () => {
-    expect(only([row(0, { n: 30, n_new7: 20 })])[0]).toMatchObject({
-      status: 'under_review',
-      flags: ['burst'],
+  it('notes a burst, and keeps the last published value when the hold-back would shrink it', () => {
+    const held = row(0, { n: 10, kept: 1, nets: 10, heavy: 1, n_raw: 60, nets_raw: 60, burst: 1 });
+    const catalog = catalogOf(10);
+    const at = (previous: AggregateRows['previous']) =>
+      computeAggregate(rows([held], { previous }), catalog, [], NOW).skills[0];
+    // Never published before: the new installs simply wait.
+    expect(at([])).toEqual({ id: skillId(0), status: 'unlocking', n: 10, flags: ['burst'] });
+    // Published before: that number stays.
+    expect(at([{ skill_id: skillId(0), n: 40, kept: 30, iso_week: '2026-W52' }])).toMatchObject({
+      status: 'published',
+      n: 40,
+      kept: 30,
+      keep: 0.75,
     });
-    expect(only([row(0, { n: 40, n_new7: 24 })])[0]?.status).toBe('published');
-    expect(only([row(0, { n: 25, n_new7: 19 })])[0]?.status).toBe('published');
-    expect(only([row(0, { n: 22, nets: 22, n_new7: 20 })])[0]?.status).toBe('under_review');
   });
 
-  it('applies the latest moderation entry per skill', () => {
+  it('applies the latest moderation entry per skill; only a moderator puts a skill under review', () => {
     const id = skillId(0);
     expect(only([row(0)], [moderation('skill', id, 'flag')])[0]?.status).toBe('under_review');
     expect(only([row(0)], [moderation('skill', id, 'exclude')])).toEqual([]);
@@ -119,22 +138,24 @@ describe('anomaly flags and moderation', () => {
     ]);
   });
 
-  it('plans exclusions from moderation and new clusters', () => {
-    const clusters = [
-      { skills_sig: 'aaaa', installs: 20, size: 8 },
-      { skills_sig: 'bbbb', installs: 30, size: 9 },
-      { skills_sig: 'cccc', installs: 30, size: 9 },
-      { skills_sig: 'dddd', installs: 19, size: 9 },
-      { skills_sig: 'eeee', installs: 25, size: 7 },
-    ];
-    const plan = planExclusions(clusters, [
-      moderation('sig', 'bbbb', 'flag'),
-      moderation('sig', 'cccc', 'clear'),
-      moderation('net', '7', 'exclude'),
-      moderation('net', '99999', 'exclude'),
-      moderation('net', 'x', 'exclude'),
-    ]);
-    expect(plan).toEqual({ sigs: ['aaaa', 'bbbb'], nets: [7], newClusters: [clusters[0]] });
+  it('excludes only what a moderator named, a network bucket only in its quarter', () => {
+    const plan = planExclusions(
+      [
+        moderation('sig', 'bbbb', 'flag'),
+        moderation('sig', 'cccc', 'clear'),
+        moderation('net', '2026-Q3:7', 'exclude'),
+        moderation('net', '2026-Q4:007', 'flag'),
+        // The old form, without a quarter, only reaches the current one.
+        moderation('net', '9', 'exclude'),
+        moderation('net', '2026-Q4:99999', 'exclude'),
+        moderation('net', '2026-Q5:1', 'exclude'),
+        moderation('net', 'x', 'exclude'),
+      ],
+      TODAY,
+    );
+    expect(plan).toEqual({ sigs: ['bbbb'], nets: ['2026-Q3:7', '2026-Q4:7', '2026-Q4:9'] });
+    expect(quarterOf('2026-03-31')).toBe('2026-Q1');
+    expect(quarterOf('2027-04-01')).toBe('2027-Q2');
   });
 });
 
@@ -143,9 +164,9 @@ describe('ranks', () => {
     const catalog = catalogOf(4, (i) => [100, 100, 5000, 1][i] as number);
     const output = computeAggregate(
       rows([
-        row(0, { n: 40, kept: 36 }),
-        row(1, { n: 40, kept: 10 }),
-        row(2, { n: 40, kept: 2 }),
+        row(0, { n: 50, kept: 45 }),
+        row(1, { n: 50, kept: 12 }),
+        row(2, { n: 50, kept: 2 }),
         // Same proportion on a larger sample ranks higher.
         row(3, { n: 400, kept: 360, nets: 100 }),
       ]),
@@ -160,28 +181,55 @@ describe('ranks', () => {
     expect(by(2)?.gap).toBe(-3);
   });
 
+  it('ranks only from n = 50 on 20 networks', () => {
+    const output = computeAggregate(
+      rows([
+        row(0, { n: 49, kept: 49 }),
+        row(1, { n: 80, kept: 80, nets: 19 }),
+        row(2, { n: 50, kept: 10, nets: 20 }),
+      ]),
+      catalogOf(3),
+      [],
+      NOW,
+    );
+    expect(output.skills.map((s) => s.status)).toEqual(['published', 'published', 'published']);
+    expect(output.skills.map((s) => s.keepRank)).toEqual([undefined, undefined, 1]);
+    expect(output.skills[0]).not.toHaveProperty('starsRank');
+    expect(output.skills[0]).not.toHaveProperty('gap');
+  });
+
   it('breaks an exact tie by n then id', () => {
-    const output = computeAggregate(rows([row(1), row(0)]), catalogOf(2), [], NOW);
+    const output = computeAggregate(rows([row(1, { n: 60 }), row(0, { n: 60 })]), catalogOf(2), [], NOW);
     expect(output.skills.map((s) => s.keepRank)).toEqual([1, 2]);
   });
 });
 
 describe('badges', () => {
-  it('adds new slugs from n = 5 and keeps every recorded one', () => {
-    const old = { slug: slugForIdSync(skillId(3)), skill_id: skillId(3) };
-    const gone = { slug: 'fx-gone/repo/x-abcdef', skill_id: 'gh:fx-gone/repo:x' };
+  it('adds new slugs from n = 5 on 3 networks and keeps every recorded one', () => {
+    const old = { slug: slugForIdSync(skillId(3)), skill_id: skillId(3), first_day: '2026-11-01' };
+    const gone = { slug: 'fx-gone/repo/x-abcdef', skill_id: 'gh:fx-gone/repo:x', first_day: '2026-10-01' };
     const output = computeAggregate(
-      rows([row(0), row(1, { n: 5 }), row(2, { n: 4 }), row(3, { n: 9 })], {
-        badgesEver: [old, gone, { slug: '../../etc/passwd', skill_id: 'x' }],
-      }),
-      catalogOf(4),
-      [],
+      rows(
+        [
+          row(0),
+          row(1, { n: 5, nets: 3 }),
+          row(2, { n: 4 }),
+          row(3, { n: 9 }),
+          row(4, { n: 9, nets: 2 }),
+          row(5),
+        ],
+        { badgesEver: [old, gone, { slug: '../../etc/passwd', skill_id: 'x', first_day: '2026-10-01' }] },
+      ),
+      catalogOf(6),
+      [moderation('skill', skillId(5), 'flag')],
       NOW,
     );
     expect(output.newBadges.map((b) => b.skillId).sort()).toEqual([skillId(0), skillId(1)]);
     expect(output.badges.map((b) => b.slug).sort()).toEqual(
       [gone.slug, old.slug, slugForIdSync(skillId(0)), slugForIdSync(skillId(1))].sort(),
     );
+    expect(output.badges.find((b) => b.slug === gone.slug)?.firstDay).toBe('2026-10-01');
+    expect(output.badges.find((b) => b.skillId === skillId(0))?.firstDay).toBe(TODAY);
   });
 
   it('accepts only real slug shapes', () => {
@@ -208,8 +256,9 @@ describe('properties', () => {
       netShare: fc.double({ min: 0, max: 1, noNaN: true }),
       newShare: fc.double({ min: 0, max: 1, noNaN: true }),
       maxShare: fc.double({ min: 0, max: 1, noNaN: true }),
+      burst: fc.integer({ min: 0, max: 1 }),
     })
-    .map(({ i, n, keptShare, netShare, newShare, maxShare }) =>
+    .map(({ i, n, keptShare, netShare, newShare, maxShare, burst }) =>
       row(i, {
         n,
         kept: Math.floor(n * keptShare),
@@ -217,10 +266,11 @@ describe('properties', () => {
         n_new7: Math.floor(n * newShare),
         heavy: Math.floor(n * keptShare * newShare),
         max_net: Math.max(1, Math.floor(n * maxShare)),
+        burst,
       }),
     );
 
-  it('publishes only large, diverse, unflagged skills and never leaks numbers otherwise', async () => {
+  it('publishes only large, diverse skills, ranks only the larger ones and never leaks numbers', async () => {
     await fc.assert(
       fc.property(fc.uniqueArray(arbitraryRow, { selector: (r) => r.skill_id, maxLength: 8 }), (input) => {
         const output = computeAggregate(
@@ -229,25 +279,30 @@ describe('properties', () => {
           [],
           NOW,
         );
-        const published = output.skills.filter((s) => s.status === 'published');
+        const ranked = output.skills.filter((s) => s.keepRank !== undefined);
         for (const skill of output.skills) {
           const source = input.find((r) => r.skill_id === skill.id) as SkillRow;
+          // No anomaly ever changes a status.
+          expect(skill.status).not.toBe('under_review');
           if (skill.status === 'published') {
             expect(source.n).toBeGreaterThanOrEqual(25);
             expect(source.nets).toBeGreaterThanOrEqual(10);
-            expect(source.max_net / source.n).toBeLessThanOrEqual(0.3);
           } else {
             for (const key of ['keep', 'wilsonLower', 'wilsonUpper', 'heavy', 'kept', 'keepRank', 'gap']) {
               expect(skill).not.toHaveProperty(key);
             }
+          }
+          if (skill.keepRank !== undefined) {
+            expect(source.n).toBeGreaterThanOrEqual(50);
+            expect(source.nets).toBeGreaterThanOrEqual(20);
           }
           if (skill.status === 'unlocking') {
             expect(skill.n).toBeGreaterThanOrEqual(5);
             expect(skill.n).toBeLessThan(25);
           }
         }
-        expect(published.map((s) => s.keepRank).sort((a, b) => (a as number) - (b as number))).toEqual(
-          published.map((_, i) => i + 1),
+        expect(ranked.map((s) => s.keepRank).sort((a, b) => (a as number) - (b as number))).toEqual(
+          ranked.map((_, i) => i + 1),
         );
       }),
     );
@@ -359,7 +414,7 @@ describe('aggregation SQL (same statements as D1)', () => {
       ...installs('g', 1, [0], { observedDays: 7 }),
     ]);
     // a x3, c (exactly 45 days) and e (first seen 2 days ago).
-    expect(skill(0)).toMatchObject({ n: 5, kept: 5, nets: 5, max_net: 1, heavy: 5 });
+    expect(skill(0)).toMatchObject({ n: 5, kept: 5, nets: 5, max_net: 1, heavy: 5, n_raw: 5, burst: 0 });
     expect(result.installs.reduce((s, r) => s + r.installs, 0)).toBe(5);
   });
 
@@ -381,7 +436,7 @@ describe('aggregation SQL (same statements as D1)', () => {
     expect(skill(1)).toBeUndefined();
   });
 
-  it('excludes identical large clusters, moderated setups and networks', async () => {
+  it('excludes moderated setups and network buckets, and nothing else', async () => {
     const eight = [0, 1, 2, 3, 4, 5, 6, 7];
     const snapshots = [
       ...installs('a', 20, eight, { skillsSig: 'cluster' }),
@@ -390,22 +445,44 @@ describe('aggregation SQL (same statements as D1)', () => {
       ...installs('d', 2, [0], { skillsSig: 'bad' }),
       ...installs('e', 1, [0]),
     ];
-    const { skill, result, moderationRows } = await run(snapshots, [
-      ['net', '4', 'exclude'],
+    const excluded = await run(snapshots, [
+      ['net', '2026-Q4:4', 'exclude'],
       ['sig', 'bad', 'exclude'],
     ]);
-    expect(result.clusters).toEqual([{ skills_sig: 'cluster', installs: 20, size: 8 }]);
-    expect(skill(0)?.n).toBe(21);
-    expect(skill(1)).toBeUndefined();
-    expect(planExclusions(result.clusters, moderationRows).newClusters).toHaveLength(1);
-    const cleared = await run(snapshots, [['sig', 'cluster', 'clear']]);
-    expect(cleared.skill(1)?.n).toBe(20);
+    // 20 identical large setups on 20 networks count; so does everything else not named.
+    expect(excluded.skill(0)?.n).toBe(41);
+    expect(excluded.skill(1)?.n).toBe(20);
+    expect(excluded.result.clusters).toEqual([
+      expect.objectContaining({ skills_sig: 'cluster', installs: 20, size: 8, nets: 20, top2_net: 2 }),
+    ]);
+    expect(JSON.parse(excluded.result.clusters[0]?.ids as string)).toEqual(eight.map(skillId));
   });
 
-  it('logs a cluster once, records badges once and replaces the week snapshot', async () => {
+  it('applies a network exclusion only to buckets computed in its quarter', async () => {
+    const db = openMemoryDb();
+    // One bucket value, re-keyed at the new year: two different networks.
+    insertSnapshots(db, [
+      ...installs('a', 1, [0], { netBucket: 7, updatedDay: '2026-12-20' }),
+      ...installs('b', 1, [0], { netBucket: 7, updatedDay: '2027-01-05' }),
+    ]);
+    const count = async (target: string) => {
+      const rows = await loadAggregateRows(sqliteQuery(db), '2027-01-10', [
+        moderation('net', target, 'exclude'),
+      ]);
+      return rows.installs.reduce((sum, r) => sum + r.installs, 0);
+    };
+    expect(await count('2026-Q4:7')).toBe(1);
+    expect(await count('2027-Q1:7')).toBe(1);
+    expect(await count('2026-Q3:7')).toBe(2);
+    // The old bare form is read as the current quarter only.
+    const rows = await loadAggregateRows(sqliteQuery(db), '2027-01-10', [moderation('net', '7', 'exclude')]);
+    expect(rows.installs.reduce((sum, r) => sum + r.installs, 0)).toBe(1);
+  });
+
+  it('never writes to moderation, records badges once and replaces the week snapshot', async () => {
     const { db, query, result, moderationRows } = await run([
       ...installs('a', 30, [0]),
-      ...installs('b', 22, [1, 2, 3, 4, 5, 6, 7, 8], { skillsSig: 'cluster' }),
+      ...installs('b', 22, [1, 2, 3, 4, 5, 6, 7, 8], { skillsSig: 'cluster', netBucket: 9 }),
     ]);
     db.prepare("INSERT INTO aggregates_weekly VALUES ('2026-W52', ?, 99, 9)").run(skillId(9));
     const output = computeAggregate(result, catalogOf(10), moderationRows, NOW);
@@ -416,14 +493,22 @@ describe('aggregation SQL (same statements as D1)', () => {
         .prepare(sql)
         .all()
         .map((r) => ({ ...r }));
-    expect(all('SELECT target_type, target, action FROM moderation')).toEqual([
-      { target_type: 'sig', target: 'cluster', action: 'flag' },
-    ]);
+    expect(all('SELECT * FROM moderation')).toEqual([]);
     expect(all('SELECT * FROM badges_ever')).toEqual([
       { slug: slugForIdSync(skillId(0)), skill_id: skillId(0), first_day: TODAY },
     ]);
     expect(all('SELECT * FROM aggregates_weekly')).toEqual([
       { iso_week: '2026-W52', skill_id: skillId(0), n: 30, kept: 30 },
+    ]);
+  });
+
+  it('reads the latest weekly snapshot of each skill as the last good value, but not an old one', async () => {
+    const db = openMemoryDb();
+    db.exec(`INSERT INTO aggregates_weekly VALUES ('2026-W50', 'a', 40, 4), ('2026-W51', 'a', 60, 6),
+             ('2026-W30', 'b', 50, 5)`);
+    const result = await loadAggregateRows(sqliteQuery(db), TODAY, []);
+    expect(result.previous.map((r) => ({ ...r }))).toEqual([
+      { skill_id: 'a', n: 60, kept: 6, iso_week: '2026-W51' },
     ]);
   });
 
@@ -464,7 +549,16 @@ describe('aggregate command', () => {
       ).toBe(true);
     }
     expect(output.distribution.ready).toBe(true);
-    expect(output.newClusterFlags).toHaveLength(1);
+    const review = JSON.parse(readFileSync(join(dir, 'review-candidates.json'), 'utf8'));
+    expect(review.clusters).toEqual([
+      expect.objectContaining({ installs: 22, size: 10, nets: 2, reasons: ['net'] }),
+    ]);
+    expect(review.clusters[0].sig).toMatch(/^[0-9a-f]{8}$/);
+    expect(review.skills.flatMap((s: { reasons: string[] }) => s.reasons)).toEqual(
+      expect.arrayContaining(['concentration', 'burst']),
+    );
+    // No install hash leaves the database.
+    expect(JSON.stringify(review)).not.toContain('fixture-');
   });
 
   it('queries the database and writes results back', async () => {

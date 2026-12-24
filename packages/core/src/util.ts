@@ -105,7 +105,8 @@ export function parseTime(value: unknown): number | null {
  * `\\server\share` from a path found in a file would open a network connection.
  */
 export function isLocalAbsolute(path: string): boolean {
-  if (path.startsWith('\\\\') || path.startsWith('//')) return false;
+  // Windows reads "\/" and "/\" as a UNC prefix too, so any two leading separators are refused.
+  if (/^[\\/]{2}/.test(path)) return false;
   return path.startsWith('/') || /^[A-Za-z]:[\\/]/.test(path);
 }
 

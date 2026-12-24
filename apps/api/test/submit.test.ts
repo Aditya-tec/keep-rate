@@ -76,16 +76,16 @@ describe('storing a submission', () => {
       n_used: 3,
       n_unmatched: 1,
       skills_sig: await skillsSignature(IDS),
-      skills: JSON.stringify(payload.skills),
+      skills: JSON.stringify(payload.skills.map(({ id, u, c, e }) => [id, u, c, e, 0])),
       // No signed catalog is configured here, so the IDs are unverified.
       ids_verified: 0,
     });
     expect(row?.net_bucket).toBeGreaterThanOrEqual(0);
     expect(row?.net_bucket).toBeLessThanOrEqual(65535);
 
-    // New install: one SELECT and one batch of two, writing the counter and the row.
-    expect(executed).toHaveLength(3);
-    expect(written(executed)).toBe(2);
+    // New install: one SELECT and one batch of three, writing the hour's budget, the counter and the row.
+    expect(executed).toHaveLength(4);
+    expect(written(executed)).toBe(3);
   });
 
   it('gives each new install the next contributor number', async () => {
@@ -152,28 +152,49 @@ describe('storing a submission', () => {
   });
 
   it('keeps one row and one number when two first submissions race', async () => {
-    const { app, clock, submit } = setup();
+    const { app, clock, submit, stored } = setup();
     const secret = newSecret();
     const first = (await (await submit(secret)).response.json()) as SubmitBody;
     const numbered = (await counter()) as number;
 
     // The second request ran its SELECT before the first one inserted.
     const h = harness();
+    let selects = 0;
     const blind = {
       prepare: (sql: string) =>
-        sql.startsWith('SELECT updated_minute')
+        sql.startsWith('SELECT updated_minute') && selects++ === 0
           ? { bind: () => ({ all: async () => ({ results: [] }) }) }
           : h.env.DB.prepare(sql),
       batch: (statements: D1PreparedStatement[]) => h.env.DB.batch(statements),
     } as unknown as D1Database;
-    const response = await app.fetch(await submitRequest({ secret, nowMs: clock.now }), {
+    const before = await stored(secret);
+    const payload = makePayload({ totals: { installed: 99, eligible: 9, used: 4 } });
+    const response = await app.fetch(await submitRequest({ secret, payload, nowMs: clock.now }), {
       ...h.env,
       DB: blind,
     });
-    expect(await response.json()).toMatchObject({ contributor: first.contributor });
-    // The number taken by the loser is skipped, which spec 7.2 accepts.
+    // The loser is throttled, like any second submission, and takes no number.
+    expect(await errorOf(response)).toEqual([429, 'too_many_requests']);
+    expect(response.headers.get('Retry-After')).toBe('600');
+    expect(await stored(secret)).toEqual(before);
+    expect(before.contributor_no).toBe(first.contributor);
+    expect(await counter()).toBe(numbered);
+    expect(written(h.executed)).toBe(0);
+  });
+
+  it('counts fifty concurrent identical submissions once', async () => {
+    const { app, clock } = setup();
+    const h = harness();
+    const request = await submitRequest({ nowMs: clock.now });
+    const numbered = (await counter()) as number;
+    const count = (await rows('SELECT COUNT(*) AS n FROM snapshots'))[0]?.n as number;
+
+    const replies = await Promise.all(Array.from({ length: 50 }, () => app.fetch(request.clone(), h.env)));
+
+    expect(replies.map((r) => r.status).sort()).toEqual([200, ...Array<number>(49).fill(429)]);
     expect(await counter()).toBe(numbered + 1);
-    expect(h.executed.reduce((sum, q) => sum + q.rowsWritten, 0)).toBeLessThanOrEqual(3);
+    expect((await rows('SELECT COUNT(*) AS n FROM snapshots'))[0]?.n).toBe(count + 1);
+    expect(written(h.executed)).toBe(3);
   });
 
   it('keeps the throttle when two updates race', async () => {
@@ -182,28 +203,32 @@ describe('storing a submission', () => {
     await submit(secret);
     const before = await stored(secret);
 
-    // The SELECT returns a stale minute; the guarded UPDATE must still refuse.
-    const h = harness();
-    const stale = {
-      prepare: (sql: string) =>
-        sql.startsWith('SELECT updated_minute')
-          ? {
-              bind: () => ({
-                all: async () => ({
-                  results: [{ updated_minute: 0, contributor_no: before.contributor_no }],
-                }),
-              }),
-            }
-          : h.env.DB.prepare(sql),
-    } as unknown as D1Database;
+    // The SELECT returns a stale row; the guarded UPDATE must still refuse, and charge nothing.
     clock.now += MINUTE;
-    const response = await app.fetch(await submitRequest({ secret, nowMs: clock.now }), {
-      ...h.env,
-      DB: stale,
-    });
-    expect(await errorOf(response)).toEqual([429, 'too_many_requests']);
-    expect(await stored(secret)).toEqual(before);
-    expect(written(h.executed)).toBe(0);
+    for (const size of [0, 1_000_000]) {
+      const h = harness();
+      let selects = 0;
+      const stale = {
+        prepare: (sql: string) =>
+          sql.startsWith('SELECT updated_minute') && selects++ === 0
+            ? {
+                bind: () => ({
+                  all: async () => ({
+                    results: [{ updated_minute: 0, contributor_no: before.contributor_no, size }],
+                  }),
+                }),
+              }
+            : h.env.DB.prepare(sql),
+        batch: (statements: D1PreparedStatement[]) => h.env.DB.batch(statements),
+      } as unknown as D1Database;
+      const response = await app.fetch(await submitRequest({ secret, nowMs: clock.now }), {
+        ...h.env,
+        DB: stale,
+      });
+      expect(await errorOf(response)).toEqual([429, 'too_many_requests']);
+      expect(await stored(secret)).toEqual(before);
+      expect(written(h.executed)).toBe(0);
+    }
   });
 
   it('replaces every column except the key, contributor_no and first_day', async () => {
@@ -211,6 +236,191 @@ describe('storing a submission', () => {
     expect([...MUTABLE_COLUMNS, 'install_hash', 'contributor_no', 'first_day'].sort()).toEqual(
       [...columns].sort(),
     );
+  });
+});
+
+describe('storage limits (ADR-023)', () => {
+  const HOUR = 60 * MINUTE;
+  /** Bytes charged to the clock's hour. */
+  const charged = async (nowMs: number) => {
+    const hour = Math.floor(nowMs / HOUR);
+    const name = `stored_bytes:${String(hour % 24).padStart(2, '0')}`;
+    const [row] = await rows(`SELECT value FROM counters WHERE name = '${name}'`);
+    const value = Number(row?.value ?? 0);
+    return Math.floor(value / 1_000_000_000) === hour ? value % 1_000_000_000 : 0;
+  };
+  /** A payload with `n` skills, and the bytes its column takes. */
+  const sized = (n: number) => {
+    const payload = makePayload({
+      totals: { installed: 500, eligible: 500, used: 500 },
+      skills: Array.from({ length: n }, (_, i) => ({
+        id: `gh:acme/skills:skills/s${String(i).padStart(3, '0')}`,
+        used: true,
+        uses: 1,
+        eligible: true,
+        method: 'fp' as const,
+      })),
+    });
+    const column = JSON.stringify(payload.skills.map(({ id, u, c, e }) => [id, u, c, e, 0]));
+    return { payload, bytes: column.length };
+  };
+  /** Each test starts in hours of its own, later than the ones before. */
+  function scene(hoursFromStart: number) {
+    const { app, clock } = clockedApp();
+    clock.now = START + hoursFromStart * HOUR;
+    const send = async (secret: string, caps: { hour?: number; day?: number }, n = 3) => {
+      const h = harness({
+        KR_NEW_INSTALL_BYTES_PER_HOUR: String(caps.hour ?? 4_000_000),
+        KR_NEW_INSTALL_BYTES_PER_DAY: String(caps.day ?? 60_000_000),
+      });
+      const request = await submitRequest({ secret, payload: sized(n).payload, nowMs: clock.now });
+      const response = await app.fetch(request, h.env);
+      // The spec's bound holds on every path.
+      expect(written(h.executed)).toBeLessThanOrEqual(3);
+      return { status: response.status, written: written(h.executed), response };
+    };
+    const remove = (secret: string) => app.fetch(snapshotRequest('DELETE', secret), harness().env);
+    const column = async (secret: string) => {
+      const response = await app.fetch(snapshotRequest('GET', secret), harness().env);
+      return ((await response.json()) as { snapshot: { skills: unknown[] } }).snapshot.skills.length;
+    };
+    return { app, clock, send, remove, column };
+  }
+
+  it('charges a new install at least 4096 bytes and refuses one that does not fit the hour', async () => {
+    const { clock, send, remove } = scene(48);
+    const [first, second, third] = [newSecret(), newSecret(), newSecret()];
+    const numbered = (await counter()) as number;
+    const caps = { hour: 9000 };
+
+    for (const secret of [first, second]) {
+      expect(await send(secret, caps)).toMatchObject({ status: 200, written: 3 });
+    }
+    expect(await charged(clock.now)).toBe(2 * 4096);
+
+    const refused = await send(third, caps);
+    expect(await errorOf(refused.response)).toEqual([503, 'unavailable']);
+    expect(refused.written).toBe(0);
+    expect(await counter()).toBe(numbered + 2);
+    expect(await charged(clock.now)).toBe(2 * 4096);
+
+    // Updates that do not grow the row, and deletes, go on even with nothing left.
+    clock.now += 11 * MINUTE;
+    expect(await send(first, { hour: 0, day: 0 })).toMatchObject({ status: 200, written: 1 });
+    clock.now += 11 * MINUTE;
+    expect(await send(first, { hour: 0, day: 0 }, 1)).toMatchObject({ status: 200, written: 1 });
+    expect((await remove(second)).status).toBe(204);
+
+    clock.now = START + 49 * HOUR;
+    expect(await send(third, caps)).toMatchObject({ status: 200, written: 3 });
+  });
+
+  it('charges growth in whole pages, and refuses only a growing update while over budget', async () => {
+    const { clock, send, column } = scene(72);
+    const secret = newSecret();
+    await send(secret, {});
+    // A few hundred bytes of growth are one page.
+    expect(sized(20).bytes - sized(3).bytes).toBeLessThan(4096);
+    const growth = 4096;
+
+    clock.now += 11 * MINUTE;
+    const used = await charged(clock.now);
+    for (const caps of [{ hour: used + growth - 1 }, { day: 100 }]) {
+      const refused = await send(secret, caps, 20);
+      expect(await errorOf(refused.response)).toEqual([503, 'unavailable']);
+      expect(refused.written).toBe(0);
+      expect(await column(secret)).toBe(3);
+      expect(await charged(clock.now)).toBe(used);
+    }
+    // Exactly enough room: the row and the hour's counter are written.
+    expect(await send(secret, { hour: used + growth }, 20)).toMatchObject({ status: 200, written: 2 });
+    expect(await column(secret)).toBe(20);
+    expect(await charged(clock.now)).toBe(used + growth);
+
+    // Just over one page of growth is two.
+    const more = sized(180).bytes - sized(20).bytes;
+    expect(more).toBeGreaterThan(4096);
+    expect(more).toBeLessThan(8192);
+    clock.now += 11 * MINUTE;
+    const before = await charged(clock.now);
+    expect(await send(secret, {}, 180)).toMatchObject({ status: 200, written: 2 });
+    expect(await charged(clock.now)).toBe(before + 8192);
+  });
+
+  it('charges concurrent copies of a growing update once', async () => {
+    const { app, clock, send } = scene(96);
+    const secret = newSecret();
+    await send(secret, {});
+    clock.now += 11 * MINUTE;
+    const used = await charged(clock.now);
+    const h = harness();
+    const request = await submitRequest({ secret, payload: sized(20).payload, nowMs: clock.now });
+
+    const replies = await Promise.all(Array.from({ length: 20 }, () => app.fetch(request.clone(), h.env)));
+
+    expect(replies.map((r) => r.status).sort()).toEqual([200, ...Array<number>(19).fill(429)]);
+    expect(written(h.executed)).toBe(2);
+    expect(await charged(clock.now)).toBe(used + 4096);
+  });
+
+  it('caps a rolling 24 hours, and reuses the ring without any cleanup', async () => {
+    const { clock, send } = scene(200);
+    const caps = { day: 9000 };
+    const at = async (hour: number) => {
+      clock.now = START + hour * HOUR;
+      return (await send(newSecret(), caps)).status;
+    };
+    expect(await at(200)).toBe(200);
+    expect(await at(201)).toBe(200);
+    expect(await at(202)).toBe(503);
+    expect(await at(223)).toBe(503);
+    // Hour 200 has left the window, and its row starts again from zero.
+    expect(await at(224)).toBe(200);
+    expect(await charged(clock.now)).toBe(4096);
+    expect(await at(224)).toBe(503);
+  });
+
+  it('stores nothing new with a budget of zero', async () => {
+    const { send } = scene(300);
+    for (const caps of [{ hour: 0 }, { day: 0 }]) {
+      expect(await send(newSecret(), caps)).toMatchObject({ status: 503, written: 0 });
+    }
+  });
+
+  it('stores a maximum payload compactly and returns it in the public shape', async () => {
+    const { app, clock } = clockedApp();
+    clock.now = START + 400 * HOUR;
+    const secret = newSecret();
+    const methods = ['fp', 'lock', 'plugin'] as const;
+    const payload = makePayload({
+      totals: { installed: 400, eligible: 400, used: 400 },
+      skills: Array.from({ length: 400 }, (_, i) => ({
+        id: `gh:some-owner/some-repo:skills/skill-${String(i).padStart(4, '0')}`,
+        used: true,
+        uses: 50,
+        eligible: true,
+        method: methods[i % 3] as (typeof methods)[number],
+      })),
+    });
+    const body = canonicalPayloadJson(payload);
+    expect(body.length).toBeGreaterThan(31_000);
+    const request = await submitRequest({ secret, body, nowMs: clock.now });
+    expect((await app.fetch(request, harness().env)).status).toBe(200);
+
+    const response = await app.fetch(snapshotRequest('GET', secret), harness().env);
+    const { snapshot } = (await response.json()) as { snapshot: { contributor_no: number; skills: unknown } };
+    expect(snapshot.skills).toEqual(payload.skills);
+    const [row] = await rows(
+      `SELECT length(skills) AS size, skills FROM snapshots WHERE contributor_no = ${snapshot.contributor_no}`,
+    );
+    // The bound that keeps the free database usable: well under the size of the request.
+    expect(row?.size).toBeLessThan(22_000);
+    expect(row?.size as number).toBeLessThan(body.length * 0.7);
+    // Charged at its stored size in whole pages (21.6 KB is six), not the size of the request.
+    expect(await charged(clock.now)).toBe(6 * 4096);
+    expect((JSON.parse(row?.skills as string) as unknown[][]).slice(0, 3).map((s) => s[4])).toEqual([
+      0, 1, 2,
+    ]);
   });
 });
 
@@ -225,10 +435,17 @@ describe('database helpers', () => {
     );
     const hash = 'ab'.repeat(32);
     expect(await findInstall(spy.db, hash)).toBeUndefined();
-    const number = await insertInstall(spy.db, hash, '2026-12-24', values as never);
-    expect(await findInstall(spy.db, hash)).toEqual({ updated_minute: 1, contributor_no: number });
-    expect(await updateInstall(spy.db, hash, values as never, 0)).toBe(false);
-    expect(await updateInstall(spy.db, hash, values as never, 1)).toBe(true);
+    // Hours of its own, far from the other tests'. Room for one install.
+    const budget = { epochHour: 900_000, perHour: 5000, perDay: 5000, minCharge: 4096 };
+    const number = await insertInstall(spy.db, hash, '2026-12-24', values as never, budget);
+    // Stored already, then over budget.
+    expect(await insertInstall(spy.db, hash, '2026-12-24', values as never, budget)).toBeUndefined();
+    expect(
+      await insertInstall(spy.db, 'cd'.repeat(32), '2026-12-24', values as never, budget),
+    ).toBeUndefined();
+    expect(await findInstall(spy.db, hash)).toEqual({ updated_minute: 1, contributor_no: number, size: 1 });
+    expect(await updateInstall(spy.db, hash, values as never, 0, 1, budget)).toBe(false);
+    expect(await updateInstall(spy.db, hash, values as never, 1, 1, budget)).toBe(true);
   });
 });
 

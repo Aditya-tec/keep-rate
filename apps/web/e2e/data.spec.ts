@@ -26,7 +26,7 @@ test('a skill page renders from the leaderboard', async ({ page }) => {
   const name = (await link.textContent()) ?? '';
   const href = (await link.getAttribute('href')) ?? '';
   await link.click();
-  await expect(page).toHaveURL(new RegExp(`${href.replace(/[.?]/g, '\\$&')}$`));
+  await expect(page).toHaveURL(new RegExp(`${href.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&')}$`));
   await expect(page.locator('h1')).toHaveText(name);
   await expect(page.getByRole('heading', { name: 'Real-world usage' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Install' })).toBeVisible();

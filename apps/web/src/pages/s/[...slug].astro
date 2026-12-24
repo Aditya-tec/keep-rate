@@ -1,9 +1,10 @@
 ---
 import { BADGE_MIN_N, PUBLISH_MIN_N, sanitizeName, type SkillPageData } from '@keeprate/protocol';
+import { BADGE_MIN_NETS } from '../../copy';
 import CommandBox from '../../components/CommandBox.astro';
 import IntervalBar from '../../components/IntervalBar.astro';
 import Base from '../../layouts/Base.astro';
-import { siteInfo } from '../../lib/data';
+import { badgeSlugs, siteInfo } from '../../lib/data';
 import { badgeMarkdown, formatInt, formatPercent, installSnippet, repoUrl } from '../../lib/format';
 import { staticSkills } from '../../lib/skill-href';
 import { intervalText, STATUS_NOTES, statusHeadline } from '../../lib/skill-text';
@@ -26,7 +27,7 @@ const name = sanitizeName(skill.name);
 const published = skill.status === 'published' && skill.keep !== undefined;
 const repo = repoUrl(skill.repo, skill.path);
 const install = installSnippet(skill.repo, skill.path);
-const badge = skill.status !== 'collecting' || (skill.n ?? 0) >= BADGE_MIN_N;
+const badge = badgeSlugs().has(skill.slug);
 const trend = skill.trend ?? [];
 const points = trend
   .map((week, i) => `${(i / Math.max(1, trend.length - 1)) * 100},${28 - Math.min(1, Math.max(0, week.keep)) * 26}`)
@@ -133,7 +134,10 @@ const points = trend
       badge ? (
         <CommandBox command={badgeMarkdown(site, skill.slug)} label="Copy the badge Markdown" />
       ) : (
-        <p>A badge appears once {BADGE_MIN_N} contributors have this skill installed.</p>
+        <p>
+          There is no badge for this skill yet. One is made once {BADGE_MIN_N} contributors from {BADGE_MIN_NETS} or
+          more networks have it installed.
+        </p>
       )
     }
   </section>

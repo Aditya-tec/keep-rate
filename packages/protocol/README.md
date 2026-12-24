@@ -24,6 +24,8 @@ builders throw `TypeError` / `RangeError` only on programming errors. `...Sync` 
 - `isValidSkillId(id)`, `parseSkillId(id)` -> `{ owner, repo, path }`.
 - `slugForId(id)`, `slugForIdSync(id, hash?)`, `slugSegment(s)`: `<owner>/<repo>/<last>-<6 hex>`; throw on invalid IDs.
 - `norm(s)`, `fingerprint(name, description)`, `fingerprintSync`, `fp8(fp)`.
+- `capCombiningMarks(s)` (at most 30 marks in a row; `norm` applies it): call it before any other
+  `normalize('NFC')` of untrusted text, which is quadratic on long runs (ADR-023).
 - `parseSkillFile(markdown, folderName)` -> `{ name, description, whenToUse, disableModelInvocation, hasFrontmatter, warnings }`.
   **Crawler and CLI must both use this**, then `fingerprint(name, description)`.
 - `parseFrontmatter(markdown)` -> `{ ok, fields, warnings: {code, line}[], body }`; `skillDescriptionFallback(body)`.

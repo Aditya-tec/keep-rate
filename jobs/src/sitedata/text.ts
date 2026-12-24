@@ -1,4 +1,5 @@
 // Catalog text is untrusted GitHub content. Names use protocol's sanitizeName; descriptions need a longer cap.
+import { capCombiningMarks } from '@keeprate/protocol';
 
 // Escape sequences go first so their printable tails don't survive.
 const ANSI =
@@ -8,10 +9,9 @@ const INVISIBLE = /[\p{Cc}\p{Default_Ignorable_Code_Point}\p{Bidi_Control}]/gu;
 
 /** Single line, no control, bidi or invisible characters, at most `max` code points. */
 export function sanitizeDescription(text: string, max = 300): string {
-  const clean = text
-    .replace(ANSI, '')
-    .replace(/\s+/gu, ' ')
-    .replace(INVISIBLE, '')
+  const stripped = text.replace(ANSI, '').replace(/\s+/gu, ' ').replace(INVISIBLE, '');
+  // Mark runs are capped before NFC, which is quadratic on them.
+  const clean = capCombiningMarks(stripped)
     .normalize('NFC')
     .replace(/[^\p{L}\p{M}\p{N}\p{P}\p{S} ]/gu, '?')
     // At most two combining marks per character (docs/CONTRACTS.md: anti-"Zalgo").

@@ -9,7 +9,7 @@ views.
 | Method and path | Auth | Success | Notes |
 |---|---|---|---|
 | `POST /v1/snapshot` | secret + proof of work | `200 {"ok":true,"contributor":1,"day":"2026-12-30","refreshHours":2}` | Upserts this install's snapshot |
-| `GET /v1/snapshot` | secret | `200 {"ok":true,"snapshot":{...}}` or `404` | Every stored column except `install_hash`; `skills` as JSON |
+| `GET /v1/snapshot` | secret | `200 {"ok":true,"snapshot":{...}}` or `404` | Every stored column except `install_hash`; `skills` as the payload's objects |
 | `DELETE /v1/snapshot` | secret | `204`, or `404` when nothing was stored | A client may treat both as success |
 | `GET /v1/health` | none | `200 {"ok":true,"v":"<short sha>"}` | Never touches D1 |
 | `OPTIONS /v1/*` | none | `204` | CORS preflight |
@@ -36,8 +36,10 @@ In this order (spec 7.2; `src/submit.ts`, tested in `test/pipeline.test.ts`):
 9. Every skill ID in the signed catalog bloom filter, else `400`. No filter available: accept with
    `ids_verified = 0`.
 10. `install_hash`, `net_bucket`, `skills_sig`, `updated_minute`.
-11. D1: an existing install is updated at most every 10 minutes (`429`); a new one takes the next
-    contributor number. At most 3 statements and 2 written rows.
+11. D1: an existing install is updated at most every 10 minutes (`429`), writing 1 row, or 2 when its row
+    grows. A new one writes 3 rows in one transaction: the snapshot, the budget and the contributor number. A new
+    install or a growing row over the storage budget gets `503 unavailable` and writes nothing. A request that
+    loses a race with an identical one gets `429` and takes no number.
 
 ## Configuration
 
@@ -48,6 +50,9 @@ In this order (spec 7.2; `src/submit.ts`, tested in `test/pipeline.test.ts`):
 | `KR_POW_BITS` | var | `20` (ADR-018) |
 | `KR_MIN_CLIENT` | var | `1.0.0` |
 | `KR_SUBMISSIONS_PAUSED` | var | `false`; set `true` and deploy (or edit in the dashboard) to pause |
+| `KR_NEW_INSTALL_BYTES_PER_HOUR` | var | `4000000`; bytes that new installs and growing rows may add per UTC hour, across everyone. `0` accepts none |
+| `KR_NEW_INSTALL_BYTES_PER_DAY` | var | `60000000`; the same over a rolling 24 hours |
+| `KR_NEW_INSTALL_MIN_CHARGE_BYTES` | var | `4096`; what a new install is charged at least |
 | `SITE_ORIGIN` | var | must equal `config/origins.json` (a test checks) |
 | `KR_VERSION` | var | empty; `/v1/health` then reports the commit SHA recorded by the build |
 | `KR_PUBLIC_KEYS_JSON` | var, optional | overrides the embedded public keys (tests, local development) |
@@ -109,6 +114,46 @@ One `console.error` line per unexpected failure: random request ID, route name, 
 message of at most 120 characters. Also one when the signed catalog data fails verification (`BloomRejected`).
 Nothing else. `wrangler tail` shows request headers live, so never paste its output anywhere.
 
+## Storage and abuse (ADR-023)
+
+**The `skills` column** is a JSON array with one array per skill, `[id, u, c, e, m]`: the payload's fields in
+that order, with `m` stored as a number (`0` = `fp`, `1` = `lock`, `2` = `plugin`; `src/skills-column.ts`).
+`GET /v1/snapshot` turns it back into objects. The jobs' aggregation SQL reads `$[0]` to `$[3]`, so both change
+together.
+
+**Storage budget.** Bytes, capped per UTC hour and over a rolling 24 hours, across everyone:
+
+- a new install is charged the size of its row (`skills` plus 256 bytes) rounded up to whole 4096-byte pages,
+  and at least `KR_NEW_INSTALL_MIN_CHARGE_BYTES`;
+- an update is charged only what its row grows by, rounded up to whole 4096-byte pages;
+- updates that do not grow the row, and all deletes, are never held back.
+
+The count lives in one row per hour of the day in `counters`, `stored_bytes:00` to `stored_bytes:23`, holding
+`epochHour * 1000000000 + bytes`; an old row starts again from zero, so nothing needs cleaning up.
+
+**How fast it can still be filled.** At 60 MB a day, 500 MB takes 8.3 days if disk use matched the charge.
+Measured with `node:sqlite` (4 KB pages, not on D1), the worst case is a row with 0.9 to 3.8 KB of skills,
+which takes 4.7 KB for a 4096-byte charge: 14,600 rows and 69 MB a day, so **full in about 7 days**, and past
+the monitor's 350 MB alarm after about 5. Maximum-size rows take about 8 days. Whoever spends the budget also
+keeps new installs and growing updates out until hours leave the window, up to a day. The response is that
+alarm (it needs `CF_TOKEN_ANALYTICS`), moderation and the cleanup below.
+
+**Emergency cleanup** after a flood. Set `KR_NEW_INSTALL_BYTES_PER_HOUR` to `0` (or pause submissions) first, then
+run these with `pnpm --filter @keeprate/api exec wrangler d1 execute keeprate-prod --remote --env production
+--command "..."`:
+
+```sql
+-- When the rows came, how large they are and from how few networks.
+SELECT first_day, COUNT(*) AS installs, COUNT(DISTINCT net_bucket) AS nets, SUM(length(skills)) AS bytes
+FROM snapshots GROUP BY first_day ORDER BY first_day DESC LIMIT 14;
+SELECT first_day, net_bucket, COUNT(*) AS installs
+FROM snapshots GROUP BY first_day, net_bucket ORDER BY installs DESC LIMIT 20;
+-- Delete what matches the flood. Narrow it as far as you can: real users match broad conditions too.
+DELETE FROM snapshots WHERE first_day = '2027-01-01' AND net_bucket = 12345;
+```
+
+A wrong delete can be undone for 7 days with D1 Time Travel (`wrangler d1 time-travel`).
+
 ## Rate limiting
 
 The binding (`[[ratelimits]]`) counts per Cloudflare location and is approximate. It is one layer next to the
@@ -146,3 +191,5 @@ A typical payload (a few dozen skills) costs a small fraction of this. Confirm C
 - In Workers Logs, a `console.error` event carries no request headers or client address. If it does, set
   `[observability] enabled = false` (spec 7.6).
 - CPU time p99 under 5 ms.
+- A growing update is charged: `changes()` inside a D1 batch is tested on local D1 only. Share, share again 10
+  minutes later with more skills, and check that the hour's `stored_bytes` row went up.

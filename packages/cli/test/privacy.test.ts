@@ -5,7 +5,7 @@ import path from 'node:path';
 import { decodeReceipt, validatePayload } from '@keeprate/protocol';
 import { type ClaudeHome, findCanaries, makeClaudeHome } from '@keeprate/testkit';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { DATA_INVENTORY, DATA_READ, PRIVACY_PROMISE } from '../src/copy';
+import { DATA_INVENTORY, DATA_READ, PRIVACY_NOTES, PRIVACY_PROMISE } from '../src/copy';
 import { identityFile, type Result, runCli, webFor } from './helpers';
 
 let home: ClaudeHome;
@@ -118,6 +118,20 @@ describe('keeprate privacy', () => {
     for (const [data] of DATA_INVENTORY) expect(stdout).toContain(data);
     expect(stdout).toContain('identity.json');
     expect(stdout).not.toContain(home.home);
+  });
+
+  it('says what the promise leaves out: npx, private counts, receipt hashes, backups, the minute', async () => {
+    const { stdout } = await runCli(home, ['privacy']);
+    for (const note of PRIVACY_NOTES) expect(stdout).toContain(note);
+    const doc = await readFile(new URL('../../../docs/PRIVACY.md', import.meta.url), 'utf8');
+    const flat = doc.replaceAll(/[`*]/g, '').replaceAll(/\s+/g, ' ');
+    for (const text of [stdout, flat]) {
+      expect(text).toContain('npx itself contacts the npm registry');
+      expect(text).toContain('how many private skills you have');
+      expect(text).toContain('short hashes');
+      expect(text).toMatch(/up to 7 days/);
+      expect(text).toContain('updated_minute');
+    }
   });
 
   it('matches the settings row of docs/PRIVACY.md', async () => {

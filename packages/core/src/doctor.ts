@@ -95,7 +95,10 @@ function summarise(probes: readonly FileProbe[]): DoctorFiles {
 function below(path: string, root: string): string | undefined {
   // Windows paths are case-insensitive.
   const fold = (s: string) => (/^[A-Za-z]:/.test(root) ? s.toLowerCase() : s);
-  const clean = root.replace(/\/+$/, '');
+  // A loop: the regular expression /\/+$/ is quadratic on long runs of slashes.
+  let end = root.length;
+  while (root[end - 1] === '/') end--;
+  const clean = root.slice(0, end);
   if (clean === '') return undefined;
   if (fold(path) === fold(clean)) return '';
   return fold(path).startsWith(`${fold(clean)}/`) ? path.slice(clean.length + 1) : undefined;

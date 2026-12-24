@@ -1,5 +1,5 @@
 // pnpm aggregate [--fixture]: spec 8.3. Writes jobs/out/aggregate.json.
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import type { Catalog } from '@keeprate/protocol';
 import { parseCatalog } from '../catalog/fetch-live';
 import { CATALOG_JSON, CATALOG_OUT_DIR } from '../catalog/types';
@@ -13,6 +13,8 @@ import { d1, loadAggregateRows, loadModeration, type QueryFn, writeAggregateResu
 import type { AggregateOutput } from './types';
 
 export const AGGREGATE_FILE = join(JOBS_DIR, 'out', 'aggregate.json');
+/** Written next to it: what a moderator should look at (ADR-022). Not part of the site. */
+export const REVIEW_FILE_NAME = 'review-candidates.json';
 
 export function loadCatalog(dir: string = CATALOG_OUT_DIR): Catalog {
   const json = readJsonIfExists<unknown>(join(dir, CATALOG_JSON));
@@ -48,14 +50,20 @@ export async function main(
     output = computeAggregate(rows, catalog, moderation, now);
     await writeAggregateResults(query, output);
   }
-  writeJson(deps.outFile ?? AGGREGATE_FILE, output);
+  const outFile = deps.outFile ?? AGGREGATE_FILE;
+  writeJson(outFile, output);
+  writeJson(join(dirname(outFile), REVIEW_FILE_NAME), {
+    generatedAt: output.generatedAt,
+    ...output.reviewCandidates,
+  });
 
   const count = (status: string) => output.skills.filter((s) => s.status === status).length;
   // Numbers only: CI logs are public.
   console.log(
     `aggregate${fixture ? ' (fixture)' : ''}: ${output.activeContributors} active installs, ` +
       `${count('published')} published, ${count('unlocking')} unlocking, ${count('under_review')} under review, ` +
-      `${output.badges.length} badges, ${output.newClusterFlags.length} new cluster flags`,
+      `${output.badges.length} badges; to review: ${output.reviewCandidates.skills.length} skills, ` +
+      `${output.reviewCandidates.clusters.length} identical setups`,
   );
   return 0;
 }

@@ -56,6 +56,7 @@ Usage: npx keeprate-cli [command] [options]
       --html <file>          write an offline receipt with your real skill names
       --open                 open the receipt link in your browser
       --no-receipt           do not print a receipt link
+      The receipt link holds short hashes of your skill names, private ones too: share it knowingly.
   share              Show exactly what would be sent, ask, then submit.
       --dry-run [--json]     print the payload and its sha256, send nothing
       --confirm <hash>       consent without a prompt (at least 16 hex characters)

@@ -25,7 +25,12 @@ export const PENDING =
   'The server is busy right now. Nothing was sent. Run "npx keeprate-cli share" again later.';
 
 export const LEADERBOARD_NOTE =
-  'Ranked by the lower bound of a 95% confidence interval. A skill appears once at least 25 contributors from 10+ networks have had it installed for 14+ days. Low keep rate ≠ bad skill: some skills are situational. This measures habit, not quality.';
+  'Ranked by the lower bound of a 95% confidence interval. A keep rate is published once at least 25 contributors from 10+ networks have had a skill installed for 14+ days, and the skill is ranked from 50 contributors on 20+ networks. Low keep rate ≠ bad skill: some skills are situational. This measures habit, not quality.';
+
+/** Ranking and badge bars (ADR-022). Must match jobs/src/aggregate/compute.ts; a jobs test checks it. */
+export const RANK_MIN_N = 50;
+export const RANK_MIN_NETS = 20;
+export const BADGE_MIN_NETS = 3;
 
 export const FOOTER_DISCLAIMER =
   'KeepRate is an independent open-source project and is not affiliated with or endorsed by Anthropic. "Claude" and "Claude Code" are trademarks of their owner.';

@@ -11,6 +11,10 @@ Applies to the KeepRate CLI, Claude Code skill, website and API. Not affiliated 
 The binary is called `keeprate`. With `npx` the commands above are `npx keeprate-cli share`,
 `npx keeprate-cli whoami --remote` and `npx keeprate-cli forget`.
 
+The promise is about what KeepRate itself does. `npx` itself contacts the npm registry to download the CLI,
+before KeepRate runs. For a run with no network at all, install it once (`npm install -g keeprate-cli`) and run
+`keeprate`, or use a copy Deno has cached (`--cached-only`, no `--allow-net`).
+
 ## What the CLI reads on your machine
 
 Read only. Nothing under `~/.claude` or in your projects is ever changed.
@@ -51,8 +55,9 @@ You see the whole payload before anything is sent. It contains:
 - the payload version and client name and version;
 - the window (30 days), and rounded buckets for days of evidence and active days;
 - which data sources were found (a number);
-- totals: skills installed, eligible and used;
-- a rounded count of private or unknown skills, **with no names**;
+- totals: skills installed, eligible and used. These are exact and **include private skills**, so they reveal
+  how many private skills you have (the totals minus the listed skills), though never their names;
+- a rounded count of private or unknown skills, **with no names** (the exact number still follows from the totals);
 - for each public catalog skill: its catalog ID, whether it was used, a rounded use-count bucket, whether it
   has been installed at least 14 days, and how it was matched.
 
@@ -65,7 +70,7 @@ delete the snapshot, and a small proof of work.
 |---|---|---|---|
 | Local analysis | Your machine's memory only | While the command runs | The report |
 | Identity secret | Your config directory | Until `forget` | Updating or deleting your own snapshot |
-| Snapshot: the payload fields above, `net_bucket`, contributor number, first and last update day, the minute of the last update (to throttle), client major.minor version, a hash of the skill set, and a peppered hash of your install secret | Cloudflare D1 | Latest only; deleted after 120 days without a new `share`, or on `forget` | Aggregates |
+| Snapshot: the payload fields above, `net_bucket`, contributor number, first and last update day, the minute of the last update (`updated_minute`, to throttle), client major.minor version, a hash of the skill set, and a peppered hash of your install secret | Cloudflare D1 | Latest only; deleted after 120 days without a new `share`, or on `forget` | Aggregates |
 | Aggregates (only for skills with at least 25 contributors) | Website and the `data` branch | Indefinitely, CC BY 4.0 | Leaderboard and open data |
 | Moderation log | The `data` branch | Indefinitely | Transparency |
 
@@ -73,13 +78,17 @@ The server never stores your IP address, your secret, names of private skills, o
 transcripts. Request logging is off, including Cloudflare's Workers invocation logs. Rate limiting uses a keyed
 hash of the IP address that is not written to the database.
 
-Database backups and point-in-time recovery can hold a deleted snapshot for a short time: D1 keeps 7 days of
-history, and encrypted weekly backups (when enabled) are kept 30 days.
+Database backups and point-in-time recovery can hold a deleted snapshot for a while: D1's history (Time
+Travel) keeps it for up to 7 days, and encrypted weekly backups (when enabled) are kept 30 days.
 
 ## The website
 
 - No analytics, cookies, third-party JavaScript or web fonts.
 - A receipt link carries its data after `#`. Browsers never send that part to any server.
+- That data includes short hashes of your listed skills' names and descriptions, private ones included, so
+  anyone who has the link can test a guess against them: share it knowingly. To name the public skills, the
+  receipt page downloads small name files chosen by the first two characters of each hash, so the host can see
+  those two characters.
 - A public share link (`/c/…?i=…`) carries only whole numbers, never names. Unlike the fragment, the numbers
   are part of the request to the host when someone opens it.
 - Cloudflare processes visitors' IP addresses to deliver the site and block attacks.

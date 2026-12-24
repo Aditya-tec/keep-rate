@@ -32,6 +32,14 @@ export const PRIVACY_PROMISE: readonly string[] = [
 export const COMMAND_NOTE =
   'The binary is called keeprate. With npx the commands above are npx keeprate-cli share, npx keeprate-cli whoami --remote and npx keeprate-cli forget.';
 
+/** What the promise does not spell out (ADR-023). Kept in step with docs/PRIVACY.md. */
+export const PRIVACY_NOTES: readonly string[] = [
+  'npx itself contacts the npm registry to download this tool, before KeepRate runs. For a run with no network at all, install it once (npm install -g keeprate-cli) and run keeprate, or use a copy Deno has cached (--cached-only, no --allow-net).',
+  'A shared snapshot carries exact totals that include private skills, so it reveals how many private skills you have, never their names.',
+  "A receipt link holds short hashes of your listed skills' names and descriptions, private ones included. Anyone who has the link can test a guess against them, so share it knowingly.",
+  "A deleted snapshot can stay in Cloudflare D1's point-in-time history (Time Travel) for up to 7 days.",
+];
+
 /** What is read on this machine (docs/PRIVACY.md, ADR-019). Read only. */
 export const DATA_READ: readonly (readonly [string, string])[] = [
   [
@@ -55,7 +63,7 @@ export const DATA_INVENTORY: readonly (readonly [string, string, string, string]
   ['Local analysis', "Your machine's memory only", 'While the command runs', 'The report'],
   ['Identity secret', 'Your config directory', 'Until "forget"', 'Updating or deleting your own snapshot'],
   [
-    'Snapshot: the payload fields, network bucket, contributor number, first and last update day, the minute of the last update (to throttle), client major.minor version, a hash of the skill set, and a peppered hash of your install secret',
+    'Snapshot: the payload fields, network bucket, contributor number, first and last update day, the minute of the last update (updated_minute, to throttle), client major.minor version, a hash of the skill set, and a peppered hash of your install secret',
     'Cloudflare D1',
     'Latest only; deleted after 120 days without a new share, or on "forget"',
     'Aggregates',

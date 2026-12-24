@@ -3,4 +3,5 @@ export function buildInfo(): {
   origins: { production: { site: string; api: string }; staging: { site: string; api: string } };
   publicKeys: unknown;
 };
-export function defines(): { __KR_BUILD__: string };
+export function powWorkerSource(): string;
+export function defines(): { __KR_BUILD__: string; __KR_POW_WORKER__: string };

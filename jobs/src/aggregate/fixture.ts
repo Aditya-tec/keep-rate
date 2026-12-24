@@ -3,7 +3,7 @@
 import { type Catalog, type CatalogEntry, skillsSignature, slugForIdSync } from '@keeprate/protocol';
 import { FIXTURE_NOW } from '../sitedata/fixture-catalog';
 import { makeRng, randInt, shuffle } from '../sitedata/prng';
-import { computeAggregate } from './compute';
+import { computeAggregate, quarterOf } from './compute';
 import { loadAggregateRows, loadModeration } from './queries';
 import { insertSnapshots, openMemoryDb, type SnapshotInsert, sqliteQuery } from './sqlite';
 import type { AggregateOutput, AggregateRows, ModerationRow } from './types';
@@ -11,6 +11,8 @@ import type { AggregateOutput, AggregateRows, ModerationRow } from './types';
 const BASE_INSTALLS = 420;
 const CONCENTRATED_NET = 4242;
 const EXCLUDED_NET = 6666;
+/** The two networks behind the identical setups. */
+const CLUSTER_NETS = [3131, 3232] as const;
 /** A badge recorded for a skill that has since left the catalog. */
 export const FIXTURE_RETIRED_SLUG = 'fx-retired/old-skills/gone-skill-0abc12';
 
@@ -98,15 +100,15 @@ async function fixtureInstalls(catalog: Catalog): Promise<SnapshotInsert[]> {
   spread(roles.flagged, 45, 0.7);
   spread(roles.excluded, 45, 0.9);
 
-  // Half of this skill's installs share one network bucket.
-  spread(roles.concentrated, 16, 0.8);
+  // Over a third of this skill's installs share one network bucket: capped, and listed for review.
+  spread(roles.concentrated, 40, 0.8);
   // The setups differ, or the dedupe step would collapse them into one.
-  for (let i = 0; i < 16; i++) {
+  for (let i = 0; i < 24; i++) {
     const install = add({ netBucket: CONCENTRATED_NET });
     give(install, roles.concentrated, 0.9);
     give(install, roles.published[20 + i] as string, 0.5);
   }
-  // Most of this one arrived within the last week.
+  // Most of this one arrived within the last week, so the new installs are held back.
   spread(roles.burst, 6, 0.8);
   for (let i = 0; i < 26; i++) {
     give(add({ firstDay: day(-randInt(rng, 2, 6)) }), roles.burst, 0.95);
@@ -125,10 +127,10 @@ async function fixtureInstalls(catalog: Catalog): Promise<SnapshotInsert[]> {
     if (rng() < 0.1) give(install, roles.collecting[0] as string, 0.5, 0);
   }
 
-  // 22 identical 10-skill setups: excluded from every number and logged for review.
+  // 22 identical 10-skill setups on two networks: deduplicated as usual, and listed for review.
   const clusterSkills = roles.published.slice(10, 20);
   for (let i = 0; i < 22; i++) {
-    const install = add();
+    const install = add({ netBucket: CLUSTER_NETS[i % 2] as number });
     for (const id of clusterSkills) give(install, id, 1);
   }
   // A moderated network bucket, and installs the SQL filters drop.
@@ -160,7 +162,7 @@ export async function fixtureAggregateInput(
     const at = `${day(-3)}T00:00:00.000Z`;
     moderate.run(at, 'skill', roles.flagged, 'flag', 'fixture: under manual review');
     moderate.run(at, 'skill', roles.excluded, 'exclude', 'fixture: excluded by a moderator');
-    moderate.run(at, 'net', String(EXCLUDED_NET), 'exclude', 'fixture: flood from one network');
+    moderate.run(at, 'net', `${quarterOf(day(0))}:${EXCLUDED_NET}`, 'exclude', 'fixture: one-network flood');
     const badge = db.prepare('INSERT INTO badges_ever (slug, skill_id, first_day) VALUES (?, ?, ?)');
     badge.run(slugForIdSync(roles.oldBadge), roles.oldBadge, day(-80));
     badge.run(FIXTURE_RETIRED_SLUG, 'gh:fx-retired/old-skills:skills/gone-skill', day(-200));

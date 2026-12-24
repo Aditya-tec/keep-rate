@@ -12,7 +12,8 @@ export const LOG_FILE = join(REPO_ROOT, 'data', 'moderation-log.md');
 export const LOG_HEADER =
   '# Moderation log\n\n| Date (UTC) | Target type | Target | Action | Reason |\n|---|---|---|---|---|\n';
 const REASON_MAX = 500;
-const USAGE = 'usage: admin:moderate <skill|sig|net> <target> <flag|exclude|clear> --reason "..."';
+const USAGE =
+  'usage: admin:moderate <skill|sig|net> <target> <flag|exclude|clear> --reason "..." (net target: YYYY-Qn:bucket)';
 
 export type TargetType = 'skill' | 'sig' | 'net';
 export type Action = 'flag' | 'exclude' | 'clear';
@@ -24,10 +25,16 @@ export interface Moderation {
   reason: string;
 }
 
+const isBucket = (t: string) => /^(?:0|[1-9]\d{0,4})$/.test(t) && Number(t) <= 65_535;
+
 const TARGETS: Record<TargetType, (target: string) => boolean> = {
   skill: (t) => isValidSkillId(t),
   sig: (t) => /^[0-9a-f]{16}$/.test(t),
-  net: (t) => /^(?:0|[1-9]\d{0,4})$/.test(t) && Number(t) <= 65_535,
+  // Buckets are re-keyed every quarter, so a target names both (ADR-022).
+  net: (t) => {
+    const match = /^\d{4}-Q[1-4]:(.+)$/.exec(t);
+    return match !== null && isBucket(match[1] as string);
+  },
 };
 
 export function parseModeration(argv: readonly string[]): Moderation {
@@ -49,7 +56,9 @@ export function parseModeration(argv: readonly string[]): Moderation {
     throw new Error(USAGE);
   }
   if (action !== 'flag' && action !== 'exclude' && action !== 'clear') throw new Error(USAGE);
-  if (!TARGETS[targetType](target)) throw new Error(`not a valid ${targetType} target`);
+  // A bare bucket number can still be cleared, but no longer added.
+  const oldNet = targetType === 'net' && action === 'clear' && isBucket(target);
+  if (!oldNet && !TARGETS[targetType](target)) throw new Error(`not a valid ${targetType} target`);
   // One printable line: it is stored and published.
   const clean = (reason ?? '')
     .replace(/[\p{Cc}\p{Cf}\u2028\u2029]+/gu, ' ')

@@ -5,7 +5,7 @@ import PrivacyPromise from '../components/PrivacyPromise.astro';
 import Receipt from '../components/Receipt.astro';
 import SkillLink from '../components/SkillLink.astro';
 import Unlocking from '../components/Unlocking.astro';
-import { SHARE_COMMAND, TAGLINE } from '../copy';
+import { RANK_MIN_N, RANK_MIN_NETS, SHARE_COMMAND, TAGLINE } from '../copy';
 import Base from '../layouts/Base.astro';
 import { leaderboard, siteInfo, siteStats } from '../lib/data';
 import { formatDate, formatInt, formatPercent, formatUtcTime } from '../lib/format';
@@ -15,7 +15,8 @@ import { receiptView, type ViewItem } from '../lib/receipt-view';
 const info = siteInfo();
 const stats = siteStats();
 const board = leaderboard();
-const top = board.mostKept.slice(0, 5);
+// Ranked skills only: a preview is a ranking.
+const top = board.mostKept.filter((skill) => skill.keepRank !== undefined).slice(0, 5);
 const closest = board.unlocking.slice(0, 3);
 const deno = paranoidCommands(info.site, info.api);
 
@@ -82,7 +83,7 @@ const counters = [
   <CommandBox />
   <p class="small muted">
     Needs Node.js 20.11 or newer. Runs on your machine, reads only, and the default command makes zero network
-    requests.
+    requests. <code>npx</code> itself contacts npm to download it.
   </p>
 
   <div class="columns">
@@ -101,7 +102,7 @@ const counters = [
           <li><strong>Run it.</strong> It reads your skills and their usage locally and prints a report.</li>
           <li>
             <strong>Open your receipt.</strong> The data sits after <code>#</code> in the link, which browsers never
-            send to a server.
+            send to a server. It holds short hashes of your skill names, private ones too, so share that link knowingly.
           </li>
           <li>
             <strong>Contribute, if you want.</strong> <code>{SHARE_COMMAND}</code> shows the exact anonymous payload
@@ -156,7 +157,10 @@ const counters = [
         </table>
       ) : (
         <Fragment>
-          <p>No skill has a published keep rate yet. A skill needs 25 contributors first.</p>
+          <p>
+            No skill has enough contributors for a rank yet. A rank needs {RANK_MIN_N} contributors from{' '}
+            {RANK_MIN_NETS} or more networks.
+          </p>
           {closest.length > 0 && <Unlocking skills={closest} />}
         </Fragment>
       )

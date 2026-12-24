@@ -57,12 +57,37 @@ version.
 
 ## IR-3 Data poisoning
 
+Nothing automatic removes a number or marks a skill (ADR-022): new installs are held back during a burst and one
+network counts for only a few installs. Everything else is your decision. Look at
+[what needs review](#what-needs-review) first.
+
 1. `pnpm admin:moderate <skill|sig|net> <target> <flag|exclude|clear> --reason "..."`
+   - `skill`: the catalog ID. `flag` shows "Under review"; `exclude` also stops its badge being served (README
+     links then 404) until `clear`.
+   - `sig`: the 16 hex digits of an identical setup. The review list has the first 8; get the rest with
+     `WR d1 execute keeprate-prod --remote --command "SELECT DISTINCT skills_sig FROM snapshots WHERE skills_sig LIKE '1a2b3c4d%'"`
+   - `net`: `YYYY-Qn:bucket`, for example `2026-Q4:4242` (the `topNet` of a review entry). Buckets are re-keyed
+     every quarter, so a target only reaches installs updated in that quarter.
 2. If it is ongoing, raise `KR_POW_BITS` in `apps/api/wrangler.toml` (and `powBits` in the client config) and
    deploy.
 3. Pause submissions if needed.
 4. Run `publish` with `target: production`.
 5. Post a transparency note on `/methodology/`.
+
+## What needs review
+
+| File | Says | Where it appears |
+|---|---|---|
+| `review-candidates.json` | Skills with one network over 30% or a burst; identical setups on few networks or one day. No install hashes | `jobs/out/` of an `aggregate` run |
+| `ops-warnings.json` | Badges deferred (over 200 new in a run) or left out (file budget) | `jobs/out/` of a `sitedata` run |
+| `canonicalChanges` in `crawl-report.json` | A skill's canonical repository changed: check it was not taken over | The `catalog` artifact of each `catalog` run (kept 14 days) |
+
+No workflow uploads the first two yet, and the publish logs print only counts. To read them, run the steps
+locally with the D1 variables of `publish` set (this writes the same rows a publish would):
+`pnpm --filter @keeprate/jobs run catalog:fetch-live`, then `... run aggregate`, then `... run sitedata`.
+
+If a canonical choice is wrong, add the other repository to `catalog/blocklist.yaml`: the earlier choice gets its
+place back by itself when its repository returns.
 
 ## IR-4 Quota exhaustion
 
@@ -147,13 +172,16 @@ that the trusted publisher names `release-cli.yml` and `npm-release` exactly.
 
 ## Deploy budget
 
-`publish` counts this month's Pages deployments before each data refresh. Above 400 it refreshes only at 00, 06,
-12 and 18 UTC. Above 480 it skips refreshes and opens an `ops` issue. Code changes and manual runs always
+`publish` counts this month's Pages deployments before each data refresh. Above 400 it refreshes once per
+6-hour UTC slot (from 00, 06, 12 and 18 UTC), in a later run of the slot when GitHub started the first one
+late. Above 480 it skips refreshes and opens an `ops` issue. Code changes and manual runs always
 proceed. The monitor accepts data up to 7 hours old for this reason.
 
 ## Badge file budget: a second Pages project
 
-Pages allows 20,000 files per site. CI fails at 19,000, and above 15,000 caused by badges:
+Pages allows 20,000 files per site. `sitedata` keeps the build under 15,000 by leaving the newest badges out
+(and says so in `ops-warnings.json`); `check-dist` only warns above 15,000 and fails at 19,000. A flood of badges
+therefore cannot stop publishing, but real badges go missing. When that happens:
 
 1. Create a second Direct Upload project:
    `WR pages project create keeprate-badges --production-branch main`
@@ -184,7 +212,7 @@ During:
 
 ## Routine
 
-- Weekly: review flags and moderation candidates, dependency pull requests, Scorecard, budgets, issues.
+- Weekly: read [what needs review](#what-needs-review), and check flags, dependency pull requests, Scorecard, budgets, issues.
 - Monthly: restore drill into staging (P1); check `security.txt` expiry and token expiry dates.
 - Yearly: rotate signing keys, `KR_NET_MASTER`, `KR_RL_KEY`, Cloudflare tokens and the crawler token. Never
   rotate `KR_PEPPER` unless it leaked: that orphans every identity.

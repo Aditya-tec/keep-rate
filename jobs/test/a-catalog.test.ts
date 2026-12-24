@@ -106,19 +106,22 @@ describe('catalog crawl over a synthetic GitHub', () => {
     await expect(r.code).resolves.toBe(0);
     const catalog = r.catalog();
     const ids = catalog.entries.map((e) => e.id);
-    expect(ids).toEqual([...ids].sort());
+    // Canonical entries first (the fingerprint match takes the first), then the other repositories' copies.
     expect(ids).toEqual([
-      // the earlier repository wins over the newer one with more stars
       'gh:acme/skills:skills/Folder-Alias',
       'gh:acme/skills:skills/no-frontmatter',
       // shortest path wins inside one repository
       `${ACME}:skills/pdf-wizard`,
-      // an author beats an older aggregator and an older plain repository
+      // an author beats an aggregator and an older plain repository
       `${ACME}:skills/shared-notes`,
-      'gh:delta/older:skills/dup',
+      // neither listed nor older-first: stars decide, never the repository's age
+      'gh:delta/newer:skills/dup',
       'gh:other/plugin-repo:nested/extra/bonus',
       'gh:other/plugin-repo:nested/skills/inner',
       'gh:other/plugin-repo:skills/helper',
+      // copies
+      'gh:delta/older:skills/dup',
+      'gh:gamma/tool:skills/shared-notes',
     ]);
     // no forks, blocked, truncated, symlinked, root or wrongly-cased files
     expect(ids.join()).not.toMatch(/forked|blocked|trunc|link|lower|:SKILL|only-here/);
@@ -140,10 +143,10 @@ describe('catalog crawl over a synthetic GitHub', () => {
     });
     expect(catalog.entries.find((e) => e.r === 'delta/older')?.lic).toBe('MIT');
 
-    // aliases: the aggregator and discovered copies resolve to the canonical entry
+    // Only an identical aggregator copy resolves elsewhere; every other key stays in the repository it names.
     expect(catalog.locks['beta/collection|pdf-wizard']).toBe(`${ACME}:skills/pdf-wizard`);
-    expect(catalog.locks['gamma/tool|shared-notes']).toBe(`${ACME}:skills/shared-notes`);
-    expect(catalog.locks['delta/newer|dup']).toBe('gh:delta/older:skills/dup');
+    expect(catalog.locks['gamma/tool|shared-notes']).toBe('gh:gamma/tool:skills/shared-notes');
+    expect(catalog.locks['delta/older|dup']).toBe('gh:delta/older:skills/dup');
     expect(catalog.locks['acme/skills|frontmatter-name']).toBe('gh:acme/skills:skills/Folder-Alias');
     expect(catalog.locks['acme/skills|Folder-Alias']).toBe('gh:acme/skills:skills/Folder-Alias');
     expect(catalog.locks['beta/collection|only-here']).toBeUndefined();
@@ -241,7 +244,7 @@ describe('catalog crawl over a synthetic GitHub', () => {
   it('fails, writing no catalog, when the entry count drops more than 20% against the live one', async () => {
     const live = await signedData(catalogFiles(Array.from({ length: 40 }, (_, i) => `gh:a/b:s${i}`)));
     const r = run({ site: siteHandler(SITE, live) });
-    await expect(r.code).rejects.toThrow(/dropped more than 20%: 40 live, 8 now/);
+    await expect(r.code).rejects.toThrow(/dropped more than 20%: 40 live, 10 now/);
     expect(existsSync(join(r.outDir, 'catalog.json'))).toBe(false);
     expect(r.report().failures).toHaveLength(1);
 

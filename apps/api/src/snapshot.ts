@@ -8,6 +8,7 @@ import { fail, ok, type Reply, tooManyRequests } from './http';
 import { clientIp } from './net';
 import { RATE_LIMIT_PERIOD_SECONDS, underRateLimit } from './ratelimit';
 import { hmac, secretKey } from './secrets';
+import { unpackSkills } from './skills-column';
 
 export async function handleSnapshot(request: Request, env: Env): Promise<Reply> {
   const secret = parseAuthorizationHeader(request.headers.get('Authorization'));
@@ -23,5 +24,5 @@ export async function handleSnapshot(request: Request, env: Env): Promise<Reply>
   }
   const row = await readSnapshot(env.DB, installHash);
   if (!row) return fail('not_found');
-  return ok({ snapshot: { ...row, skills: JSON.parse(row.skills) as unknown } });
+  return ok({ snapshot: { ...row, skills: unpackSkills(row.skills) } });
 }

@@ -1,12 +1,14 @@
 // pnpm check-dist: spec 8.2 step 9 on apps/web/dist. Fails on anything that would route pages through a
 // Worker (SR-31), on file and size budgets, and on inline scripts or styles in built HTML (SR-17).
+// Above 15,000 files it only warns (ADR-022): `sitedata` leaves the newest badges out to stay under that, so
+// that a flood of badges cannot stop publishing. The hard limit stays.
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { isMain, runMain, scriptArgs } from '../lib/main';
 import { REPO_ROOT } from '../lib/paths';
 
 export const MAX_FILES = 19_000;
-/** Above this because of badges: move them to a second Pages project (docs/RUNBOOK.md). */
+/** `sitedata` keeps badges under this; past it, move them to a second Pages project (docs/RUNBOOK.md). */
 export const BADGE_RUNBOOK_FILES = 15_000;
 export const MAX_FILE_BYTES = 25 * 1024 * 1024;
 export const MAX_CATALOG_BYTES = 10 * 1024 * 1024;
@@ -155,8 +157,12 @@ export function inlineViolations(html: string): string[] {
     for (const [name, value] of tag.attrs) {
       if (name.length > 2 && name.startsWith('on')) problems.push(`event handler attribute on <${tag.name}>`);
       if (name === 'style') problems.push(`style attribute on <${tag.name}>`);
-      if (URL_ATTRS.has(name) && normalisedUrl(value).startsWith('javascript:')) {
-        problems.push(`javascript: URL on <${tag.name}>`);
+      if (URL_ATTRS.has(name)) {
+        const url = normalisedUrl(value);
+        // A data: image is inert; anywhere else a data: URL is a document or script of its own.
+        const image = tag.name === 'img' && url.startsWith('data:image/');
+        const scheme = ['javascript:', 'vbscript:', 'data:'].find((s) => url.startsWith(s));
+        if (scheme && !image) problems.push(`${scheme} URL on <${tag.name}>`);
       }
     }
   }
@@ -188,9 +194,9 @@ export function countProblems(files: number, badges: number): { errors: string[]
   const warnings: string[] = [];
   if (files >= MAX_FILES) errors.push(`${files} files (must be fewer than ${MAX_FILES})`);
   else if (files > BADGE_RUNBOOK_FILES) {
-    const message = `${files} files, over ${BADGE_RUNBOOK_FILES} (${badges} badges): see "Badge file budget" in docs/RUNBOOK.md`;
-    // Spec 8.2 step 9: fail when it is the badge files that push the count over.
-    (files - badges <= BADGE_RUNBOOK_FILES ? errors : warnings).push(message);
+    warnings.push(
+      `${files} files, over ${BADGE_RUNBOOK_FILES} (${badges} badges): see "Badge file budget" in docs/RUNBOOK.md`,
+    );
   }
   return { errors, warnings };
 }
