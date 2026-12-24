@@ -83,3 +83,9 @@ Run tools through pnpm (`pnpm exec`, `pnpm run`, `pnpm --filter … exec`): the 
 - `apps/web/src/generated/leaderboard.json` (LeaderboardData), `skill-pages.json` (SkillPageData[]), `site.json` ({ env, site, api, generatedAt }).
 - `apps/web/public/_headers` from `headers`.
 - `--fixture` mode (`sitedata --fixture`, `aggregate --fixture`) produces deterministic SYNTHETIC data (fixture catalog of ~300 fictional skills incl. XSS/ANSI hostile names, some published/unlocking/under_review), used by CI and web e2e.
+
+## Decisions after wave 2
+- ADR-019: core MAY also extract `enabledPlugins` (strictly validated `Record<string, boolean>`) from the same settings files via `extractTopLevelKey`, only to exclude disabled plugins' skills from "installed". It is never printed, stored or sent. SR-03 still holds (no settings value appears in any output).
+- API rate-limit key: IPv4 full address, IPv6 /64 prefix (net_bucket stays /24 and /48 per §7.4).
+- Receipt: skills used only per `skillUsage` (no transcripts) have `uses` 0 but flag bit0 set — renderers MUST use the used flag, not uses > 0.
+- API GET /v1/snapshot → `{ok:true, snapshot:{...}}`; DELETE → 204, or 404 if nothing stored (CLI forget treats both as success). POST needs exact `Content-Type: application/json` and `Content-Length`.
