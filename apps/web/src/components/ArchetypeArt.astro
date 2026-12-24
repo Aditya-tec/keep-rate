@@ -1,0 +1,23 @@
+---
+import { ARCHETYPES, type ArchetypeKey } from '@keeprate/protocol';
+
+interface Props {
+  archetype: ArchetypeKey;
+}
+
+const { archetype } = Astro.props;
+// Simple custom shapes (no emoji, no third-party art).
+const glyphs: Record<ArchetypeKey, string> = {
+  fresh: 'M48 80V44M48 44C48 26 34 18 18 18c0 18 12 28 30 26M48 52c0-16 12-26 30-26 0 18-12 28-30 26M26 80h44',
+  ghost: 'M22 82V40a26 26 0 0 1 52 0v42l-13-9-13 9-13-9zM38 42h.5M58 42h.5',
+  minimalist: 'M48 14a34 34 0 1 0 .1 0M48 44a4 4 0 1 0 .1 0',
+  power: 'M54 10 22 54h22l-6 32 36-48H50z',
+  curator: 'M14 82h68M22 82V30h14v52M42 82V18h14v64M62 82V42h14v40M44 30h10',
+  hoarder: 'M14 62h30v22H14zM52 62h30v22H52zM22 36h30v22H22zM58 36h24v22H58zM36 12h30v20H36z',
+  collector: 'M14 18h28v28H14zM54 18h28v28H54zM14 56h28v28H14zM54 56h28v28H54z',
+};
+---
+
+<svg class="glyph" viewBox="0 0 96 96" role="img" aria-label={`${ARCHETYPES[archetype]} symbol`}>
+  <path d={glyphs[archetype]}></path>
+</svg>

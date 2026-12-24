@@ -1,0 +1,15 @@
+---
+import Leaderboard from '../../components/Leaderboard.astro';
+import Base from '../../layouts/Base.astro';
+---
+
+<Base
+  title="Most starred skills vs keep rate · KeepRate"
+  description="Claude Code skills ranked by real-world keep rate, with sample sizes and confidence intervals."
+  path="/leaderboard/stars/"
+  ogImage="/og/leaderboard.png"
+  ogImageAlt="KeepRate leaderboard: skills ranked by keep rate"
+>
+  <h1>Most starred skills vs keep rate</h1>
+  <Leaderboard view="stars" />
+</Base>

@@ -1,0 +1,106 @@
+---
+import '../styles/global.css';
+import { FOOTER_DISCLAIMER, REPO_URL } from '../copy';
+import { siteInfo } from '../lib/data';
+
+interface Props {
+  title: string;
+  description: string;
+  /** Root-relative path of this page, used for the canonical URL. Omit on the 404 page. */
+  path?: string;
+  /** Root-relative path of the 1200×630 image under /og/. */
+  ogImage?: string;
+  ogImageAlt?: string;
+  ogTitle?: string;
+}
+
+const {
+  title,
+  description,
+  path,
+  ogImage = '/og/landing.png',
+  ogImageAlt = 'KeepRate: stars lie, keep rate doesn’t.',
+  ogTitle = title,
+} = Astro.props;
+const { site, env } = siteInfo();
+const canonical = path === undefined ? undefined : new URL(path, site).href;
+const image = new URL(ogImage, site).href;
+const nav = [
+  ['/leaderboard/', 'Leaderboard'],
+  ['/badges/', 'Badges'],
+  ['/methodology/', 'Methodology'],
+  ['/faq/', 'FAQ'],
+] as const;
+const footer = [
+  ['/methodology/', 'Methodology'],
+  ['/privacy/', 'Privacy'],
+  ['/security/', 'Security'],
+  ['/faq/', 'FAQ'],
+  ['/data/', 'Open data'],
+  [REPO_URL, 'GitHub'],
+] as const;
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    {canonical && <link rel="canonical" href={canonical} />}
+    {(env === 'staging' || !canonical) && <meta name="robots" content="noindex" />}
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="KeepRate" />
+    <meta property="og:title" content={ogTitle} />
+    <meta property="og:description" content={description} />
+    {canonical && <meta property="og:url" content={canonical} />}
+    <meta property="og:image" content={image} />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content={ogImageAlt} />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={ogTitle} />
+    <meta name="twitter:description" content={description} />
+    <meta name="twitter:image" content={image} />
+    <meta name="twitter:image:alt" content={ogImageAlt} />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <slot name="head" />
+  </head>
+  <body>
+    <a class="skip-link" href="#main">Skip to content</a>
+    <header class="site-header">
+      <a class="brand" href="/">KEEPRATE</a>
+      <nav aria-label="Main">
+        <ul class="nav-list">
+          {
+            nav.map(([href, label]) => (
+              <li>
+                <a href={href} aria-current={path === href ? 'page' : undefined}>
+                  {label}
+                </a>
+              </li>
+            ))
+          }
+        </ul>
+      </nav>
+    </header>
+    <main id="main" tabindex="-1">
+      <slot />
+    </main>
+    <footer class="site-footer">
+      <p>{FOOTER_DISCLAIMER}</p>
+      <nav aria-label="Footer">
+        <ul class="footer-list">
+          {
+            footer.map(([href, label]) => (
+              <li>
+                <a href={href}>{label}</a>
+              </li>
+            ))
+          }
+        </ul>
+      </nav>
+    </footer>
+  </body>
+</html>

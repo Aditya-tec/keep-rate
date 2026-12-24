@@ -1,0 +1,27 @@
+---
+import Base from '../../layouts/Base.astro';
+import { siteInfo } from '../../lib/data';
+
+const { site } = siteInfo();
+---
+
+<Base
+  title="Skill lookup · KeepRate"
+  description="Look up the real-world keep rate of a public Claude Code skill."
+  path="/s/"
+>
+  <noscript>
+    <p>This page needs JavaScript. The <a href="/leaderboard/">leaderboard</a> works without it.</p>
+  </noscript>
+  <div id="skill" data-site={site} aria-live="polite">
+    <h1>Skill lookup</h1>
+    <p>
+      Find a skill on the <a href="/leaderboard/">leaderboard</a> or through the
+      <a href="/badges/">badge search</a>.
+    </p>
+  </div>
+</Base>
+
+<script>
+  import '../../scripts/skill';
+</script>

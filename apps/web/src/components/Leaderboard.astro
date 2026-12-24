@@ -1,0 +1,162 @@
+---
+import type { SkillPublicStats } from '@keeprate/protocol';
+import { LEADERBOARD_NOTE, SHARE_COMMAND } from '../copy';
+import { leaderboard } from '../lib/data';
+import { formatDate, formatInt, formatPercent, formatUtcTime } from '../lib/format';
+import CommandBox from './CommandBox.astro';
+import SkillLink from './SkillLink.astro';
+import Unlocking from './Unlocking.astro';
+
+interface Props {
+  view: 'kept' | 'stars' | 'gap';
+}
+
+const MAX_ROWS = 100;
+const { view } = Astro.props;
+const data = leaderboard();
+const lists = { kept: data.mostKept, stars: data.mostStarred, gap: data.gap };
+const rows = lists[view].slice(0, MAX_ROWS);
+
+const keepCell = (s: SkillPublicStats) => {
+  if (s.status === 'under_review') return 'Under review';
+  if (s.status !== 'published' || s.keep === undefined) return '—';
+  return formatPercent(s.keep);
+};
+const published = (s: SkillPublicStats) => s.status === 'published';
+const percent = (s: SkillPublicStats, value: number | undefined) =>
+  published(s) && value !== undefined ? formatPercent(value) : '—';
+const interval = (s: SkillPublicStats) =>
+  published(s) && s.wilsonLower !== undefined && s.wilsonUpper !== undefined
+    ? `${formatPercent(s.wilsonLower)}–${formatPercent(s.wilsonUpper)}`
+    : '—';
+const count = (value: number | undefined) => (value === undefined ? '—' : formatInt(value));
+const gapText = (value: number | undefined) =>
+  value === undefined ? '—' : `${value > 0 ? '+' : ''}${value}`;
+
+const tabs = [
+  ['kept', '/leaderboard/', 'Most kept'],
+  ['stars', '/leaderboard/stars/', 'Most starred'],
+  ['gap', '/leaderboard/gap/', 'Stars vs kept'],
+] as const;
+const captions = {
+  kept: 'Skills ranked by the lower bound of the keep-rate interval',
+  stars: 'Skills ranked by GitHub stars, next to their keep rate',
+  gap: 'Stars rank minus keep rank: positive means kept more than starred',
+};
+---
+
+<p class="muted">Data as of {formatDate(data.generatedAt)} {formatUtcTime(data.generatedAt)}.</p>
+<p>{LEADERBOARD_NOTE} <a href="/methodology/">How it is computed</a>.</p>
+
+<nav aria-label="Leaderboard views">
+  <ul class="tab-list">
+    {
+      tabs.map(([key, href, label]) => (
+        <li>
+          <a href={href} aria-current={key === view ? 'page' : undefined}>
+            {label}
+          </a>
+        </li>
+      ))
+    }
+  </ul>
+</nav>
+
+{
+  rows.length === 0 ? (
+    <Fragment>
+      <p data-testid="empty">No skill has enough contributors for a published keep rate yet. Help unlock one:</p>
+      <CommandBox command={SHARE_COMMAND} />
+    </Fragment>
+  ) : (
+    <div class="table-wrap" role="region" aria-label="Ranking table" tabindex="0">
+      <table>
+        <caption>{captions[view]}</caption>
+        <thead>
+          <tr>
+            <th scope="col" class="num">
+              #
+            </th>
+            <th scope="col">Skill</th>
+            {view === 'kept' && (
+              <Fragment>
+                <th scope="col" class="num">Keep rate</th>
+                <th scope="col" class="num">95% interval</th>
+                <th scope="col" class="num">n</th>
+                <th scope="col" class="num">Heavy use</th>
+                <th scope="col" class="num">Stars</th>
+              </Fragment>
+            )}
+            {view === 'stars' && (
+              <Fragment>
+                <th scope="col" class="num">Stars</th>
+                <th scope="col" class="num">Keep rate</th>
+                <th scope="col" class="num">Keep rank</th>
+                <th scope="col" class="num">n</th>
+              </Fragment>
+            )}
+            {view === 'gap' && (
+              <Fragment>
+                <th scope="col" class="num">Keep rank</th>
+                <th scope="col" class="num">Stars rank</th>
+                <th scope="col" class="num">Gap</th>
+                <th scope="col" class="num">Keep rate</th>
+              </Fragment>
+            )}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((skill, index) => (
+            <tr>
+              <td class="num">{index + 1}</td>
+              <th scope="row">
+                <SkillLink skill={skill} />
+              </th>
+              {view === 'kept' && (
+                <Fragment>
+                  <td class="num">{keepCell(skill)}</td>
+                  <td class="num">{interval(skill)}</td>
+                  <td class="num">{count(skill.n)}</td>
+                  <td class="num">{percent(skill, skill.heavy)}</td>
+                  <td class="num">{formatInt(skill.stars)}</td>
+                </Fragment>
+              )}
+              {view === 'stars' && (
+                <Fragment>
+                  <td class="num">{formatInt(skill.stars)}</td>
+                  <td class="num">{keepCell(skill)}</td>
+                  <td class="num">{published(skill) ? count(skill.keepRank) : '—'}</td>
+                  <td class="num">{count(skill.n)}</td>
+                </Fragment>
+              )}
+              {view === 'gap' && (
+                <Fragment>
+                  <td class="num">{published(skill) ? count(skill.keepRank) : '—'}</td>
+                  <td class="num">{published(skill) ? count(skill.starsRank) : '—'}</td>
+                  <td class="num">{published(skill) ? gapText(skill.gap) : '—'}</td>
+                  <td class="num">{keepCell(skill)}</td>
+                </Fragment>
+              )}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
+{
+  view === 'kept' && (
+    <section aria-labelledby="unlocking">
+      <h2 id="unlocking">Unlocking</h2>
+      {data.unlocking.length === 0 ? (
+        <p>Nothing is in the unlocking stage right now.</p>
+      ) : (
+        <Fragment>
+          <p>These skills need more contributors before a keep rate is published. Only counts are shown.</p>
+          <Unlocking skills={data.unlocking.slice(0, MAX_ROWS)} />
+        </Fragment>
+      )}
+    </section>
+  )
+}

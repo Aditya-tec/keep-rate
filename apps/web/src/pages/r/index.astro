@@ -1,0 +1,83 @@
+---
+import CommandBox from '../../components/CommandBox.astro';
+import { SHARE_COMMAND } from '../../copy';
+import Base from '../../layouts/Base.astro';
+import { siteInfo } from '../../lib/data';
+
+const { site } = siteInfo();
+---
+
+<Base
+  title="Your Skill Receipt · KeepRate"
+  description="Your Claude Code Skill Receipt, rendered in your browser. The data stays in the link fragment and is never uploaded."
+  path="/r/"
+>
+  <h1>Your Skill Receipt</h1>
+  <p class="muted">
+    Rendered in your browser from the part of the link after <code>#</code>, which is never sent to a server.
+  </p>
+
+  <noscript>
+    <p>This page needs JavaScript to draw your receipt. Your terminal report has the same numbers.</p>
+  </noscript>
+
+  <p id="status" role="status">Reading your receipt…</p>
+
+  <section id="problem" hidden aria-labelledby="problem-title">
+    <h2 id="problem-title">No receipt here</h2>
+    <p id="problem-text"></p>
+    <p>Run this to get your own:</p>
+    <CommandBox />
+    <p><a href="/">What is KeepRate?</a></p>
+  </section>
+
+  <div id="result" data-site={site} hidden>
+    <div class="receipt-layout">
+      <figure>
+        <div class="receipt" id="receipt"></div>
+        <figcaption id="percentile"></figcaption>
+      </figure>
+
+      <div>
+        <h2>Share it</h2>
+        <p>
+          <label>
+            <input type="checkbox" id="show-names" checked />Show public skill names on the image
+          </label>
+        </p>
+        <div class="actions">
+          <button type="button" id="download" class="button-primary">Download PNG</button>
+          <button type="button" id="copy-image">Copy image</button>
+        </div>
+        <div class="field">
+          <label for="share-text">Post text</label>
+          <textarea id="share-text" rows="5"></textarea>
+        </div>
+        <div class="actions">
+          <a class="button" id="post-x" target="_blank" rel="noopener noreferrer">Post on X</a>
+          <a class="button" id="post-linkedin" target="_blank" rel="noopener noreferrer">LinkedIn</a>
+          <a class="button" id="post-bluesky" target="_blank" rel="noopener noreferrer">Bluesky</a>
+          <button type="button" id="copy-link">Copy link</button>
+        </div>
+        <p class="status" id="action-status" role="status"></p>
+        <p class="small muted">
+          Tip: put the image in your post and the link in a reply. The shared link carries only whole numbers, never
+          names.
+        </p>
+
+        <h2>Contribute</h2>
+        <p>Help unlock the leaderboard. You see exactly what would be sent before anything leaves your machine.</p>
+        <CommandBox command={SHARE_COMMAND} />
+      </div>
+    </div>
+
+    <details>
+      <summary>Receipt as a table</summary>
+      <div id="table"></div>
+    </details>
+  </div>
+</Base>
+
+<script>
+  import '../../scripts/receipt';
+</script>

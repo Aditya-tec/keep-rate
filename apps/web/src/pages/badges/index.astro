@@ -1,0 +1,39 @@
+---
+import { BADGE_MIN_N, PUBLISH_MIN_N } from '@keeprate/protocol';
+import Base from '../../layouts/Base.astro';
+import { siteInfo } from '../../lib/data';
+
+const { site } = siteInfo();
+---
+
+<Base
+  title="Keep-rate badges for skill authors · KeepRate"
+  description="Add a KeepRate badge to your Claude Code skill's README: real-world keep rate, not just stars."
+  path="/badges/"
+>
+  <h1>Badges</h1>
+  <p class="lead">Show that your skill sticks. Search for it and copy the Markdown into your README.</p>
+  <p>
+    A badge exists once {BADGE_MIN_N} contributors have the skill installed. It shows progress until {PUBLISH_MIN_N},
+    then the keep rate. Badge links keep working forever.
+  </p>
+
+  <noscript>
+    <p>
+      Search needs JavaScript. A badge address looks like <code>{site}/badge/&lt;owner&gt;/&lt;repo&gt;/&lt;name&gt;-&lt;id&gt;.svg</code>.
+    </p>
+  </noscript>
+
+  <div id="badges" data-site={site}>
+    <div class="field">
+      <label for="query">Search by skill or repository name</label>
+      <input type="search" id="query" autocomplete="off" spellcheck="false" />
+    </div>
+    <p class="status" id="count" role="status"></p>
+    <ul class="meter-list" id="results"></ul>
+  </div>
+</Base>
+
+<script>
+  import '../../scripts/badges';
+</script>

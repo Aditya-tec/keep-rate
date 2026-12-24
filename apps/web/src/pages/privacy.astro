@@ -1,0 +1,123 @@
+---
+import { RETENTION_DAYS } from '@keeprate/protocol';
+import PrivacyPromise from '../components/PrivacyPromise.astro';
+import { ADVISORY_URL, REPO_URL } from '../copy';
+import Base from '../layouts/Base.astro';
+
+const reads = [
+  ['Skill folders (SKILL.md)', 'Name, description and when_to_use, to build the inventory, fingerprints and token estimates. Descriptions are never printed or sent.'],
+  ['.claude.json', 'Only the skillUsage key (use counts and last-used times).'],
+  ['Claude Code settings files', 'Only the skillOverrides key.'],
+  ['Transcripts from the last weeks', 'Only skill invocations, timestamps and which days had activity. In memory, never copied.'],
+  ['Plugin metadata and the skills.sh lock file', 'Which repository a skill was installed from, and when.'],
+];
+const inventory = [
+  ['Local analysis', 'Your machine’s memory only', 'While the command runs', 'The report'],
+  ['Identity secret', 'Your config directory', 'Until "forget"', 'Updating or deleting your own snapshot'],
+  [
+    'Snapshot: the payload fields, network bucket, contributor number, first and last update day, the minute of the last update (to throttle), client major.minor version, a hash of the skill set, and a peppered hash of your install secret',
+    'Cloudflare D1',
+    `Latest only; deleted after ${RETENTION_DAYS} days without a new share, or on "forget"`,
+    'Aggregates',
+  ],
+  ['Aggregates (only skills with at least 25 contributors)', 'Website and the data branch', 'Indefinitely, CC BY 4.0', 'Leaderboard and open data'],
+  ['Moderation log', 'The data branch', 'Indefinitely', 'Transparency'],
+];
+---
+
+<Base
+  title="Privacy · KeepRate"
+  description="What KeepRate reads, sends and stores, and how to delete it. The default command makes zero network requests."
+  path="/privacy/"
+>
+  <h1>Privacy</h1>
+  <p>Applies to the KeepRate CLI, Claude Code skill, website and API. Not affiliated with Anthropic.</p>
+
+  <h2>The promise</h2>
+  <PrivacyPromise />
+
+  <h2>What the CLI reads</h2>
+  <p>Read only. Nothing under <code>~/.claude</code> or in your projects is ever changed.</p>
+  <div class="table-wrap" role="region" aria-label="What the CLI reads" tabindex="0">
+  <table>
+    <thead><tr><th scope="col">Source</th><th scope="col">What is used</th></tr></thead>
+    <tbody>
+      {reads.map(([source, use]) => <tr><th scope="row">{source}</th><td>{use}</td></tr>)}
+    </tbody>
+  </table>
+  </div>
+
+  <h2>What sharing sends</h2>
+  <p>
+    You see the whole payload before anything is sent: the payload version and client name and version; the 30-day
+    window and rounded buckets for days of evidence and active days; which data sources were found; totals of skills
+    installed, eligible and used; a rounded count of private or unknown skills, with no names; and for each public
+    catalog skill its ID, whether it was used, a rounded use-count bucket, whether it has been installed at least 14
+    days, and how it was matched. The request also carries your install secret in an <code>Authorization</code> header,
+    so that only you can read or delete the snapshot, and a small proof of work.
+  </p>
+
+  <h2>What is stored</h2>
+  <div class="table-wrap" role="region" aria-label="What is stored" tabindex="0">
+  <table>
+    <thead>
+      <tr><th scope="col">Data</th><th scope="col">Where</th><th scope="col">Retention</th><th scope="col">Purpose</th></tr>
+    </thead>
+    <tbody>
+      {
+        inventory.map(([data, where, retention, purpose]) => (
+          <tr><th scope="row">{data}</th><td>{where}</td><td>{retention}</td><td>{purpose}</td></tr>
+        ))
+      }
+    </tbody>
+  </table>
+  </div>
+  <p>
+    The server never stores your IP address, your secret, names of private skills, or anything from your transcripts.
+    Request logging is off, including Cloudflare’s Workers invocation logs. Database backups and point-in-time recovery
+    can hold a deleted snapshot for a short time: 7 days of history, and 30 days for encrypted weekly backups when
+    enabled.
+  </p>
+
+  <h2>This website</h2>
+  <ul>
+    <li>No analytics, cookies, third-party JavaScript or web fonts.</li>
+    <li>A receipt link carries its data after <code>#</code>. Browsers never send that part to any server.</li>
+    <li>
+      A public share link carries only whole numbers, never names. Unlike the fragment, those numbers are part of the
+      request to the host when someone opens it.
+    </li>
+    <li>Cloudflare processes visitors’ IP addresses to deliver the site and block attacks.</li>
+  </ul>
+
+  <h2 id="rights">Your rights</h2>
+  <ul>
+    <li><strong>Access:</strong> <code>npx keeprate-cli whoami --remote</code> returns exactly what is stored.</li>
+    <li><strong>Erasure:</strong> <code>npx keeprate-cli forget</code> deletes the server copy, then the local identity.</li>
+    <li><strong>Objection:</strong> do not share. Everything else works without it.</li>
+  </ul>
+  <p>
+    If you lose the identity file, you can no longer update or delete the old snapshot. It expires after {RETENTION_DAYS}
+    days.
+  </p>
+
+  <h2>Skill authors</h2>
+  <p>
+    Catalog entries come from public repositories. To opt out, <a href={`${REPO_URL}/issues`}>open an issue</a>; the
+    repository is added to the blocklist and removed within 72 hours.
+  </p>
+
+  <h2>Legal</h2>
+  <p>
+    The code is MIT licensed. Published aggregate data is CC BY 4.0. Everything is provided without warranty. KeepRate
+    is non-commercial and is not affiliated with or endorsed by Anthropic. It aims for data minimisation, purpose
+    limitation, limited retention and user rights in the spirit of GDPR and India’s DPDP Act, and does not claim formal
+    compliance or certification.
+  </p>
+
+  <h2>Contact</h2>
+  <p>
+    <a href={`${REPO_URL}/issues`}>GitHub issues</a> (public), or
+    <a href={ADVISORY_URL}>private vulnerability reporting</a> for anything sensitive.
+  </p>
+</Base>

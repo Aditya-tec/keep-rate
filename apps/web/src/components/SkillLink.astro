@@ -1,0 +1,13 @@
+---
+import type { SkillPublicStats } from '@keeprate/protocol';
+import { skillHref } from '../lib/skill-href';
+
+interface Props {
+  skill: SkillPublicStats;
+}
+
+const { skill } = Astro.props;
+---
+
+<a href={skillHref(skill)}>{skill.name}</a>
+<div class="muted small">{skill.repo}</div>
