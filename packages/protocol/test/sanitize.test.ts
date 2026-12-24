@@ -39,17 +39,19 @@ const hostile = fc.string({
       ' ',
       'a',
     ),
+    fc.constantFrom('\u202e', '\u2066', '\u200b', '\u200d', '\ufeff', '\u061c', '\u3164', '\ud800', '🚀'),
+    // Combining marks, including pairs that compose with each other or with a letter, and Hangul jamo.
     fc.constantFrom(
-      '\u202e',
-      '\u2066',
-      '\u200b',
-      '\u200d',
-      '\ufeff',
-      '\u061c',
-      '\u3164',
       '\u0301',
-      '\ud800',
-      '🚀',
+      '\u0316',
+      '\u093f',
+      '\u094d',
+      '\u0e48',
+      '\u09c7',
+      '\u09be',
+      '\u1100',
+      '\u1161',
+      'e',
     ),
     fc.string({ unit: 'binary', minLength: 1, maxLength: 1 }),
   ),
@@ -77,8 +79,22 @@ describe('sanitizeName', () => {
   });
 
   it('replaces other unprintable characters with "?"', () => {
-    expect(sanitizeName('a\u00a0b\u2028c\ue000d\u0301')).toBe('a?b?c?d?');
+    expect(sanitizeName('a\u00a0b\u2028c\ue000d\u0378')).toBe('a?b?c?d?');
     expect(sanitizeName('Cafe\u0301 中文 №1 + $ 🚀')).toBe('Café 中文 №1 + $ 🚀');
+  });
+
+  it('keeps the combining marks scripts need', () => {
+    // Devanagari (virama and vowel signs), Thai (vowel plus tone mark), Tamil, and d with an acute.
+    for (const name of ['हिन्दी कौशल', 'ที่นี่', 'தமிழ்', 'd\u0301']) {
+      expect(sanitizeName(name)).toBe(name);
+    }
+  });
+
+  it('cuts stacked marks to two and drops leading ones', () => {
+    expect(sanitizeName('z\u0300\u0301\u0302\u0303\u0304x\u0327')).toBe('z\u0300\u0301x\u0327');
+    expect(sanitizeName('a\u0e48\u0e48\u0e48b\u20dd\u20dd\u20dd')).toBe('a\u0e48\u0e48b\u20dd\u20dd');
+    expect(sanitizeName('\u0301\u0302abc')).toBe('abc');
+    expect(sanitizeName('\u200b\u0301')).toBe('');
   });
 
   it('truncates to 64 code points', () => {
@@ -93,7 +109,8 @@ describe('sanitizeName', () => {
         const points = Array.from(out, (ch) => ch.codePointAt(0)!);
         expect(points.filter(isForbidden)).toEqual([]);
         expect(points.length).toBeLessThanOrEqual(64);
-        expect(out).toMatch(/^[\p{L}\p{N}\p{P}\p{S} ]*$/u);
+        expect(out).toMatch(/^[\p{L}\p{M}\p{N}\p{P}\p{S} ]*$/u);
+        expect(out).not.toMatch(/^\p{M}|\p{M}{3}/u);
         expect(sanitizeName(out)).toBe(out);
       }),
       { numRuns: 3000 },
