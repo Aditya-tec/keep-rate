@@ -106,14 +106,14 @@ ADR-001 to ADR-012 are the initial decisions from spec 3.2. Later ADRs record wh
 - **Alternatives:** Constants in each package; GitHub variables as the source of truth; taking the API origin from the signed `config.json` (rejected: a forged config could redirect submissions).
 - **Consequences:** One edit changes every build. Anything that talks to the API before H-03 fails clearly. A release must not ship while the placeholder is present.
 
-## ADR-015: The npm package is `keeprate-cli`
+## ADR-015: The npm package is `keeprate-cli` (confirmed by the owner 2026-12-24)
 
 - **Context:** Spec 6 requires checking that the npm name `keeprate` is free. It is not: an unrelated publisher owns it (version 0.1.0, June 2026) and it ships a `keeprate` binary. Pinning `npx -y keeprate@…` in a skill would run someone else's code on users' machines.
 - **Decision:** Publish as `keeprate-cli`, the spec's first fallback. The binary stays `keeprate`. Every documented and pinned command is `npx keeprate-cli`.
 - **Alternatives:** `skill-keeprate` (second fallback); a scoped name; asking the current owner to transfer `keeprate`.
 - **Consequences:** `npx keeprate` must never appear in documentation or copy, because it runs the unrelated package. `packages/cli/package.json` must use the new name; `scripts/sr-checks.mjs` holds it in one constant (`NPM_PACKAGE`) and fails CI otherwise. The name is only reserved once the first version is published (H-08). The other project's similar name may confuse people.
 
-## ADR-016: The site is `keeprate-app.pages.dev`
+## ADR-016: The site is `keeprate-app.pages.dev` (confirmed by the owner 2026-12-24)
 
 - **Context:** Spec 3.4 requires checking that `keeprate.pages.dev` is available. It already serves an unrelated site. Receipt links carry data in the URL fragment, which that site's scripts could read.
 - **Decision:** Use the spec's fallback, `keeprate-app`, for production and `staging.keeprate-app.pages.dev` for staging.
