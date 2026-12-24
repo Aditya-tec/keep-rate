@@ -1,0 +1,64 @@
+# Generated site data (written by `jobs`, read by `apps/web`)
+
+Types are in `packages/protocol/src/sitedata.ts` and `data.ts`. All paths are gitignored. All JSON is compact.
+
+Produce locally (no network): `pnpm --filter @keeprate/jobs run sitedata --fixture`, then `... run og`, `... run headers`.
+`--fixture` output is deterministic and SYNTHETIC; every `generatedAt` is `2026-12-24T12:00:00.000Z`. It always uses the
+fictional `fx-*` catalog, even when a real crawl is in `jobs/out/catalog/` (which it leaves in place).
+
+## `apps/web/public/data/v1/` (served under `/data/v1/`)
+
+| File | Type | Notes |
+|---|---|---|
+| `catalog.json` | `Catalog` | served copy, names re-sanitised |
+| `catalog-ids.bloom` | binary | |
+| `config.json` | `RemoteConfig` | `KR_CONFIG_JSON` env overrides single fields |
+| `distribution.json` | `SiteDistribution` | check `ready` first |
+| `stats.json` | `SiteStats` | |
+| `skills/<2hex>.json` | `SkillsShard` (keyed by catalog id) | path: `skillsShardPath(id)`. Every catalog skill is listed, whatever its status |
+| `names/<2hex>.json` | `NamesShard` (fp8 to name) | path: `namesShardPath(fp8)`. Two entries with one fp8: both left out |
+| `badges-index.json` | `BadgesIndex` | sorted by name; one entry per badge file |
+
+**Only non-empty shards are written. Treat a 404 on `skills/*` or `names/*` as an empty shard**
+(receipt page: "PRIVATE SKILL"; `/s/?id=`: unknown skill).
+
+`manifest.json(.sig)` are not here: `sign` writes them into `apps/web/dist/data/v1/` after the Astro build.
+
+## `apps/web/public/`
+
+- `badge/<slug>.svg` (slug has two `/`, so nested folders). Flat badge, label `keep rate`, value `62%` | `unlocking 14/25` |
+  `collecting data` | `under review`. Has `<title>` and `aria-label`.
+- `shields/<slug>.json`: `ShieldsEndpoint`, published skills only.
+- `og/landing.png`, `og/leaderboard.png`, `og/c/<archetype>/<band>.png` (every `reachablePairs()` entry),
+  `og/s/<slug>.png` (only the first 300 entries of `skill-pages.json`; other skill pages must fall back to
+  `og/leaderboard.png`). All 1200x630. Written by `og`, not `sitedata`.
+- `_headers`: written by `headers`.
+
+## `apps/web/src/generated/` (build inputs)
+
+| File | Type |
+|---|---|
+| `leaderboard.json` | `LeaderboardData`. `mostKept`, `mostStarred`, `gap` hold the same published skills in three orders; `unlocking` has `n`, no keep fields |
+| `skill-pages.json` | `SkillPageData[]`, at most 2,000: published (by `keepRank`) first, then the most-starred others. `trend` is not produced (P1) |
+| `site.json` | `{ env: "production" \| "staging", site: string, api: string, generatedAt: string }` |
+
+## Rules the web build can rely on
+
+- Keep fields (`keep`, `wilsonLower`, `wilsonUpper`, `heavy`, `netsOk`, `keepRank`, `starsRank`, `gap`) exist only when
+  `status === "published"`. `keep`, `wilson*` and `heavy` are fractions 0..1.
+- `n` exists only for `published` and `unlocking`.
+- `gap = starsRank - keepRank` (positive: ranks higher by keep than by stars). Label it "Stars vs kept".
+- `name` is `sanitizeName`d and `description` is control-free and at most 300 chars, but **both are still untrusted
+  text**: they can contain `<`, `>`, `&` and quotes. Render as text only.
+- `repo` and `path` come from catalog IDs and are URL-safe.
+
+## Stable fixture examples for tests
+
+| Case | Slug |
+|---|---|
+| published, name `<script>alert(1)</script>` | `fx-amber/skills/xss-script-3e09d0` |
+| published, name `<img src=x onerror=alert(1)>` | `fx-birch/agent-kit/xss-img-78a96c` |
+| under review | `fx-meadow/toolbox/quick-linter-eb9b10` |
+| badge of a skill no longer in the catalog | `fx-retired/old-skills/gone-skill-0abc12` |
+
+`distribution.json` is `ready: true` in the fixture.
