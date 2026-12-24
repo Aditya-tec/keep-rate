@@ -1,0 +1,9 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`templates (one snapshot each) > landing renders a deterministic 1200x630 PNG 1`] = `"0d29fc728672e477804fe67529b60a92e6cf8bdaaa27d227f60d8639829e77ca"`;
+
+exports[`templates (one snapshot each) > leaderboard renders a deterministic 1200x630 PNG 1`] = `"71b7e224c95d1312f8ab1a7503c3d73a8a67053baaef1dfa938b058a954f6995"`;
+
+exports[`templates (one snapshot each) > share renders a deterministic 1200x630 PNG 1`] = `"daed4e7b5d3ba68b2ac1708b9bf56ff5bc6ff7d4242be4a1c6c6800e6a936b50"`;
+
+exports[`templates (one snapshot each) > skill renders a deterministic 1200x630 PNG 1`] = `"b0b36755b05801f159779d9a9f27c61e8154312faa12b6d802beaf0f899ca6d7"`;
