@@ -1,0 +1,606 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`the installed package > answers --version and --help > help 1`] = `
+"keeprate: which installed Claude Code skills you use, and what the unused ones cost.
+
+Usage: npx keeprate-cli [command] [options]
+
+  report (default)   Local report and receipt link. No network.
+      --json                 machine-readable output (schema 1)
+      --window 7|14|30       days to look at (default 30)
+      --config-dir <path>    Claude config folder (repeatable)
+      --all-projects         also read .claude/skills of other projects
+      --html <file>          write an offline receipt with your real skill names
+      --open                 open the receipt link in your browser
+      --no-receipt           do not print a receipt link
+  share              Show exactly what would be sent, ask, then submit.
+      --dry-run [--json]     print the payload and its sha256, send nothing
+      --confirm <hash>       consent without a prompt (at least 16 hex characters)
+      --config-dir, --all-projects
+  whoami [--remote]  Your local identity; --remote shows what the server stores.
+  forget             Delete your server data, then the local identity (--local-only).
+  doctor             What was found and read (--redacted is safe to paste in an issue).
+  privacy            The privacy promise and what is stored.
+
+  --help, --version
+
+Exit codes: 0 ok, 1 unexpected error, 2 usage, 3 no Claude data, 4 data verification failed,
+5 consent not given, 6 rejected by the server, 7 unavailable, paused or pending.
+"
+`;
+
+exports[`the installed package > output > --json > json 1`] = `
+"{
+  "schema": 1,
+  "windowDays": 30,
+  "noData": false,
+  "sources": {
+    "bitmask": 15,
+    "skillUsage": true,
+    "transcripts": true,
+    "plugins": true,
+    "lock": true
+  },
+  "transcriptDays": "<n>",
+  "pluginCount": 4,
+  "totals": {
+    "installed": 34,
+    "eligible": 28,
+    "used": 6,
+    "unused": 22,
+    "tooNew": 6,
+    "disabled": 0
+  },
+  "keep": 0.21428571428571427,
+  "tokensWasted": 2100,
+  "archetype": {
+    "key": "hoarder",
+    "label": "The Skill Hoarder",
+    "band": "r2"
+  },
+  "observedDays": "<n>",
+  "observedBucket": 30,
+  "activeDays": 16,
+  "activeBucket": 10,
+  "skills": [
+    {
+      "name": "frontend-polish",
+      "invokeName": "frontend-polish",
+      "scope": "personal",
+      "status": "used",
+      "eligible": true,
+      "shadowed": false,
+      "usesWindow": 41,
+      "lifetimeCount": 212,
+      "lastUsedAt": "<time>",
+      "tokensEstimate": 37,
+      "override": "on",
+      "disableModelInvocation": false
+    },
+    {
+      "name": "grill-me",
+      "invokeName": "grill-me",
+      "scope": "personal",
+      "status": "used",
+      "eligible": true,
+      "shadowed": false,
+      "usesWindow": 12,
+      "lifetimeCount": 47,
+      "lastUsedAt": "<time>",
+      "tokensEstimate": 32,
+      "override": "on",
+      "disableModelInvocation": false
+    },
+    {
+      "name": "tidy-commits",
+      "invokeName": "tidy-commits",
+      "scope": "personal",
+      "status": "used",
+      "eligible": true,
+      "shadowed": false,
+      "usesWindow": 9,
+      "lifetimeCount": 38,
+      "lastUsedAt": "<time>",
+      "tokensEstimate": 35,
+      "override": "on",
+      "disableModelInvocation": false
+    },
+    {
+      "name": "sql-sensei",
+      "invokeName": "sql-sensei",
+      "scope": "personal",
+      "status": "used",
+      "eligible": true,
+      "shadowed": false,
+      "usesWindow": 5,
+      "lifetimeCount": 19,
+      "lastUsedAt": "<time>",
+      "tokensEstimate": 33,
+      "override": "on",
+      "disableModelInvocation": false
+    },
+    {
+      "name": "route-map",
+      "invokeName": "waypoint:route-map",
+      "scope": "plugin",
+      "status": "used",
+      "eligible": true,
+      "shadowed": false,
+      "usesWindow": 3,
+      "lifetimeCount": 11,
+      "lastUsedAt": "<time>",
+      "tokensEstimate": 32,
+      "override": "on",
+      "disableModelInvocation": false
+    },
+    {
+      "name": "test-gremlin",
+      "invokeName": "test-gremlin",
+      "scope": "synced",
+      "status": "used",
+      "eligible": true,
+      "shadowed": false,
+      "usesWindow": 1,
+      "lifetimeCount": 4,
+      "lastUsedAt": "<time>",
+      "tokensEstimate": 35,
+      "override": "on",
+      "disableModelInvocation": false
+    },
+    {
+      "name": "doc-weaver",
+      "invokeName": "doc-weaver",
+      "scope": "personal",
+      "status": "unused",
+      "eligible": true,
+      "shadowed": false,
+      "usesWindow": 0,
+      "lifetimeCount": 6,
+      "lastUsedAt": "<time>",
+      "tokensEstimate": 142,
+      "override": "on",
+      "disableModelInvocation": false
+    },
+    {
+      "name": "changelog-bard",
+      "invokeName": "changelog-bard",
+      "scope": "personal",
+      "status": "unused",
+      "eligible": true,
+      "shadowed": false,
+      "usesWindow": 0,
+      "lifetimeCount": null,
+      "lastUsedAt": null,
+      "tokensEstimate": 131,
+      "override": "on",
+      "disableModelInvocation": false
+    },
+    {
+      "name": "log-detective",
+      "invokeName": "log-detective",
+      "scope": "personal",
+      "status": "unused",
+      "eligible": true,
+      "shadowed": false,
+      "usesWindow": 0,
+      "lifetimeCount": null,
+      "lastUsedAt": null,
+      "tokensEstimate": 128,
+      "override": "on",
+      "disableModelInvocation": false
+    },
+    {
+      "name": "regex-whisperer",
+      "invokeName": "regex-whisperer",
+      "scope": "personal",
+      "status": "unused",
+      "eligible": true,
+      "shadowed": false,
+      "usesWindow": 0,
+      "lifetimeCount": null,
+      "lastUsedAt": null,
+      "tokensEstimate": 122,
+      "override": "on",
+      "disableModelInvocation": false
+    },
+    {
+      "name": "bug-sleuth",
+      "invokeName": "bug-sleuth",
+      "scope": "personal",
+      "status": "unused",
+      "eligible": true,
+      "shadowed": false,
+      "usesWindow": 0,
+      "lifetimeCount": null,
+      "lastUsedAt": null,
+      "tokensEstimate": 118,
+      "override": "on",
+      "disableModelInvocation": false
+    },
+    {
+      "name": "schema-scout",
+      "invokeName": "schema-scout",
+      "scope": "personal",
+      "status": "unused",
+      "eligible": true,
+      "shadowed": false,
+      "usesWindow": 0,
+      "lifetimeCount": null,
+      "lastUsedAt": null,
+      "tokensEstimate": 115,
+      "override": "on",
+      "disableModelInvocation": false
+    },
+    {
+      "name": "type-tamer",
+      "invokeName": "type-tamer",
+      "scope": "personal",
+      "status": "unused",
+      "eligible": true,
+      "shadowed": false,
+      "usesWindow": 0,
+      "lifetimeCount": null,
+      "lastUsedAt": null,
+      "tokensEstimate": 110,
+      "override": "on",
+      "disableModelInvocation": false
+    },
+    {
+      "name": "refactor-ranger",
+      "invokeName": "refactor-ranger",
+      "scope": "personal",
+      "status": "unused",
+      "eligible": true,
+      "shadowed": false,
+      "usesWindow": 0,
+      "lifetimeCount": null,
+      "lastUsedAt": null,
+      "tokensEstimate": 104,
+      "override": "on",
+      "disableModelInvocation": false
+    },
+    {
+      "name": "meeting-minutes",
+      "invokeName": "meeting-minutes",
+      "scope": "synced",
+      "status": "unused",
+      "eligible": true,
+      "shadowed": false,
+      "usesWindow": 0,
+      "lifetimeCount": null,
+      "lastUsedAt": null,
+      "tokensEstimate": 101,
+      "override": "on",
+      "disableModelInvocation": false
+    },
+    {
+      "name": "data-gardener",
+      "invokeName": "data-gardener",
+      "scope": "synced",
+      "status": "unused",
+      "eligible": true,
+      "shadowed": false,
+      "usesWindow": 0,
+      "lifetimeCount": null,
+      "lastUsedAt": null,
+      "tokensEstimate": 98,
+      "override": "on",
+      "disableModelInvocation": false
+    },
+    {
+      "name": "color-curator",
+      "invokeName": "color-curator",
+      "scope": "synced",
+      "status": "unused",
+      "eligible": true,
+      "shadowed": false,
+      "usesWindow": 0,
+      "lifetimeCount": null,
+      "lastUsedAt": null,
+      "tokensEstimate": 96,
+      "override": "on",
+      "disableModelInvocation": false
+    },
+    {
+      "name": "sheet-shaper",
+      "invokeName": "paperwork:sheet-shaper",
+      "scope": "plugin",
+      "status": "unused",
+      "eligible": true,
+      "shadowed": false,
+      "usesWindow": 0,
+      "lifetimeCount": 3,
+      "lastUsedAt": "<time>",
+      "tokensEstimate": 93,
+      "override": "on",
+      "disableModelInvocation": false
+    },
+    {
+      "name": "form-filler",
+      "invokeName": "paperwork:form-filler",
+      "scope": "plugin",
+      "status": "unused",
+      "eligible": true,
+      "shadowed": false,
+      "usesWindow": 0,
+      "lifetimeCount": null,
+      "lastUsedAt": null,
+      "tokensEstimate": 90,
+      "override": "on",
+      "disableModelInvocation": false
+    },
+    {
+      "name": "pdf-wizard",
+      "invokeName": "paperwork:pdf-wizard",
+      "scope": "plugin",
+      "status": "unused",
+      "eligible": true,
+      "shadowed": false,
+      "usesWindow": 0,
+      "lifetimeCount": 2,
+      "lastUsedAt": "<time>",
+      "tokensEstimate": 86,
+      "override": "on",
+      "disableModelInvocation": false
+    },
+    {
+      "name": "invoice-imp",
+      "invokeName": "paperwork:invoice-imp",
+      "scope": "plugin",
+      "status": "unused",
+      "eligible": true,
+      "shadowed": false,
+      "usesWindow": 0,
+      "lifetimeCount": null,
+      "lastUsedAt": null,
+      "tokensEstimate": 84,
+      "override": "on",
+      "disableModelInvocation": false
+    },
+    {
+      "name": "api-cartographer",
+      "invokeName": "waypoint:api-cartographer",
+      "scope": "plugin",
+      "status": "unused",
+      "eligible": true,
+      "shadowed": false,
+      "usesWindow": 0,
+      "lifetimeCount": null,
+      "lastUsedAt": null,
+      "tokensEstimate": 80,
+      "override": "on",
+      "disableModelInvocation": false
+    },
+    {
+      "name": "endpoint-scout",
+      "invokeName": "waypoint:endpoint-scout",
+      "scope": "plugin",
+      "status": "unused",
+      "eligible": true,
+      "shadowed": false,
+      "usesWindow": 0,
+      "lifetimeCount": null,
+      "lastUsedAt": null,
+      "tokensEstimate": 76,
+      "override": "on",
+      "disableModelInvocation": false
+    },
+    {
+      "name": "contract-keeper",
+      "invokeName": "waypoint:contract-keeper",
+      "scope": "plugin",
+      "status": "unused",
+      "eligible": true,
+      "shadowed": false,
+      "usesWindow": 0,
+      "lifetimeCount": null,
+      "lastUsedAt": null,
+      "tokensEstimate": 72,
+      "override": "on",
+      "disableModelInvocation": false
+    },
+    {
+      "name": "deploy-captain",
+      "invokeName": "shipyard:deploy-captain",
+      "scope": "plugin",
+      "status": "unused",
+      "eligible": true,
+      "shadowed": false,
+      "usesWindow": 0,
+      "lifetimeCount": null,
+      "lastUsedAt": null,
+      "tokensEstimate": 68,
+      "override": "on",
+      "disableModelInvocation": false
+    },
+    {
+      "name": "env-guardian",
+      "invokeName": "shipyard:env-guardian",
+      "scope": "plugin",
+      "status": "unused",
+      "eligible": true,
+      "shadowed": false,
+      "usesWindow": 0,
+      "lifetimeCount": null,
+      "lastUsedAt": null,
+      "tokensEstimate": 66,
+      "override": "on",
+      "disableModelInvocation": false
+    },
+    {
+      "name": "k8s-kraken",
+      "invokeName": "shipyard:k8s-kraken",
+      "scope": "plugin",
+      "status": "unused",
+      "eligible": true,
+      "shadowed": false,
+      "usesWindow": 0,
+      "lifetimeCount": null,
+      "lastUsedAt": null,
+      "tokensEstimate": 62,
+      "override": "on",
+      "disableModelInvocation": false
+    },
+    {
+      "name": "release-scribe",
+      "invokeName": "shipyard:release-scribe",
+      "scope": "plugin",
+      "status": "unused",
+      "eligible": true,
+      "shadowed": false,
+      "usesWindow": 0,
+      "lifetimeCount": null,
+      "lastUsedAt": null,
+      "tokensEstimate": 58,
+      "override": "on",
+      "disableModelInvocation": false
+    },
+    {
+      "name": "figma-ferry",
+      "invokeName": "atelier:figma-ferry",
+      "scope": "plugin",
+      "status": "too-new",
+      "eligible": false,
+      "shadowed": false,
+      "usesWindow": 0,
+      "lifetimeCount": null,
+      "lastUsedAt": null,
+      "tokensEstimate": 34,
+      "override": "on",
+      "disableModelInvocation": false
+    },
+    {
+      "name": "icon-smith",
+      "invokeName": "atelier:icon-smith",
+      "scope": "plugin",
+      "status": "too-new",
+      "eligible": false,
+      "shadowed": false,
+      "usesWindow": 0,
+      "lifetimeCount": null,
+      "lastUsedAt": null,
+      "tokensEstimate": 33,
+      "override": "on",
+      "disableModelInvocation": false
+    },
+    {
+      "name": "motion-mason",
+      "invokeName": "atelier:motion-mason",
+      "scope": "plugin",
+      "status": "too-new",
+      "eligible": false,
+      "shadowed": false,
+      "usesWindow": 0,
+      "lifetimeCount": null,
+      "lastUsedAt": null,
+      "tokensEstimate": 35,
+      "override": "on",
+      "disableModelInvocation": false
+    },
+    {
+      "name": "palette-pilot",
+      "invokeName": "atelier:palette-pilot",
+      "scope": "plugin",
+      "status": "too-new",
+      "eligible": false,
+      "shadowed": false,
+      "usesWindow": 0,
+      "lifetimeCount": null,
+      "lastUsedAt": null,
+      "tokensEstimate": 35,
+      "override": "on",
+      "disableModelInvocation": false
+    },
+    {
+      "name": "css-alchemist",
+      "invokeName": "css-alchemist",
+      "scope": "personal",
+      "status": "too-new",
+      "eligible": false,
+      "shadowed": false,
+      "usesWindow": 0,
+      "lifetimeCount": null,
+      "lastUsedAt": null,
+      "tokensEstimate": 35,
+      "override": "on",
+      "disableModelInvocation": false
+    },
+    {
+      "name": "mock-maker",
+      "invokeName": "mock-maker",
+      "scope": "personal",
+      "status": "too-new",
+      "eligible": false,
+      "shadowed": false,
+      "usesWindow": 0,
+      "lifetimeCount": null,
+      "lastUsedAt": null,
+      "tokensEstimate": 33,
+      "override": "on",
+      "disableModelInvocation": false
+    }
+  ],
+  "warnings": [],
+  "version": "<version>",
+  "receiptUrl": "<receipt>"
+}
+"
+`;
+
+exports[`the installed package > output > no data > no data 1`] = `
+"No Claude Code data found in ~/.claude. Have you used Claude Code on this machine? Try --config-dir <path>, or run "npx keeprate-cli doctor".
+"
+`;
+
+exports[`the installed package > output > report > report 1`] = `
+"KeepRate · your Claude Code skills · last 30 days
+Sources: skillUsage ✓  transcripts ✓ (<n>d)  plugins ✓ (4)  skills.sh ✓
+
+  Installed 34   Used 6   Unused 22   Too new 6
+  Unused skills cost ≈2,100 tokens on every turn (estimate).
+
+  USED                              uses (30d)   last used
+  frontend-polish                           41 <ago>
+  grill-me                                  12 <ago>
+  tidy-commits                               9 <ago>
+  sql-sensei                                 5 <ago>
+  waypoint:route-map                         3 <ago>
+  test-gremlin                               1 <ago>
+
+  UNUSED · installed ≥14 days       ≈tokens/turn   scope
+  doc-weaver                                 142   personal
+  changelog-bard                             131   personal
+  log-detective                              128   personal
+  regex-whisperer                            122   personal
+  bug-sleuth                                 118   personal
+  schema-scout                               115   personal
+  type-tamer                                 110   personal
+  refactor-ranger                            104   personal
+  meeting-minutes                            101   synced
+  data-gardener                               98   synced
+  color-curator                               96   synced
+  sheet-shaper                                93   plugin:paperwork
+  form-filler                                 90   plugin:paperwork
+  pdf-wizard                                  86   plugin:paperwork
+  invoice-imp                                 84   plugin:paperwork
+  api-cartographer                            80   plugin:waypoint
+  endpoint-scout                              76   plugin:waypoint
+  contract-keeper                             72   plugin:waypoint
+  deploy-captain                              68   plugin:shipyard
+  env-guardian                                66   plugin:shipyard
+  k8s-kraken                                  62   plugin:shipyard
+  release-scribe                              58   plugin:shipyard
+
+  6 skills were installed less than 14 days ago, too new to judge.
+  atelier:figma-ferry, atelier:icon-smith, atelier:motion-mason, atelier:palette-pilot,
+  css-alchemist, mock-maker
+
+  You are: THE SKILL HOARDER · keep rate 21%
+
+  Your Skill Receipt (opens in your browser, nothing is uploaded):
+  <receipt>
+
+  Compare with everyone → npx keeprate-cli share   (you'll see exactly what's sent first)
+  Prune safely → run /skill-doctor inside Claude Code
+"
+`;
