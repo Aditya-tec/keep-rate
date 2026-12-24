@@ -1,0 +1,19 @@
+{
+  "production": {
+    "current": {
+      "keyId": "kr-prod-2026a",
+      "publicKey": "Y+GQxCcGCYSyhLhbPwOmasoQXvYOP0UUyDNIpGFZwOs="
+    },
+    "next": {
+      "keyId": "kr-prod-2027a",
+      "publicKey": "nXHADTEY5fym9m2LY1PY2g1GjtS8CozM1c2SmKuW2Jg="
+    },
+    "revoked": []
+  },
+  "staging": {
+    "current": {
+      "keyId": "kr-stg-2026a",
+      "publicKey": "cN4Mq6NoVyWx7gD6zWXAWx8u0HeK4iTzaMJ6jc4CMrQ="
+    }
+  }
+}

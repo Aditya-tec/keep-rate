@@ -22,8 +22,8 @@ Short form used below: `WR` means `pnpm --filter @keeprate/api exec wrangler`.
 2. Check the Cloudflare usage page: Workers requests, D1 rows.
 3. Decide whether to pause submissions. The site and the local CLI work either way.
 
-**Pause submissions:** `pnpm admin:pause on` (sets `KR_SUBMISSIONS_PAUSED` and redeploys). Undo with
-`pnpm admin:pause off`. The server setting is authoritative. Clients also stop when the signed `config.json`
+**Pause submissions:** `pnpm admin:pause on --deploy` (sets `KR_SUBMISSIONS_PAUSED` and redeploys the production Worker; without `--deploy` it only edits `wrangler.toml` and prints the command). Undo with
+`pnpm admin:pause off --deploy`. To pause clients too, set the repo variable `KR_CONFIG_JSON` to `{"submissionsPaused":true,"message":"..."}` and run `publish.yml` manually. The server setting is authoritative. Clients also stop when the signed `config.json`
 says `submissionsPaused`, which changes with a publish. For an instant change without a deploy, edit the variable
 in the Cloudflare dashboard, then make `apps/api/wrangler.toml` match, or the next deploy undoes it.
 

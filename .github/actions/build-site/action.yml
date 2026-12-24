@@ -1,6 +1,10 @@
 name: Build the signed site
 description: Spec 8.2 steps 3-9 - catalog, aggregate, site data, OG images, headers, Astro build, signing, dist checks.
 inputs:
+  kr-config-json:
+    description: Optional JSON overriding config.json fields (kill switch, powBits, message). From the repo variable KR_CONFIG_JSON.
+    required: false
+    default: ""
   kr-env:
     description: production or staging.
     required: true
@@ -52,6 +56,7 @@ runs:
       shell: bash
       env:
         KR_ENV: ${{ inputs.kr-env }}
+        KR_CONFIG_JSON: ${{ inputs.kr-config-json }}
       run: pnpm --filter @keeprate/jobs run sitedata
 
     - name: Restore OG image cache
