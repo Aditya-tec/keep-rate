@@ -1,6 +1,8 @@
 // Spec 7.2 step 9: catalog membership through the signed bloom filter.
 import { env } from 'cloudflare:workers';
+import { selectKeyRing } from '@keeprate/protocol';
 import { describe, expect, it, vi } from 'vitest';
+import publicKeys from '../../../jobs/keys/public-keys.json';
 import { BLOOM_RECHECK_MS, BLOOM_RETRY_MS, BLOOM_TTL_MS, createBloomSource, keyRing } from '../src/bloom';
 import {
   clockedApp,
@@ -243,6 +245,20 @@ describe('key ring', () => {
     const override = JSON.stringify({ production: key('from-var') });
     expect(ids({ KR_ENV: 'production', KR_PUBLIC_KEYS_JSON: override })).toEqual(['from-var']);
     expect(ids({ KR_ENV: 'production', KR_PUBLIC_KEYS_JSON: '{broken' })).toEqual([]);
+  });
+
+  it.each(['production', 'staging'] as const)('embeds the %s ring of jobs/keys/public-keys.json', (name) => {
+    const ring = keyRing({ ...env, KR_ENV: name, KR_PUBLIC_KEYS_JSON: '' });
+    expect(ring).toEqual(selectKeyRing(publicKeys, { env: name }));
+    const { current } = publicKeys[name];
+    expect(ring.byKeyId[current.keyId]).toBe(current.publicKey);
+  });
+
+  it('embeds the next production key, so rotation needs no redeploy first', () => {
+    const ring = keyRing({ ...env, KR_ENV: 'production', KR_PUBLIC_KEYS_JSON: '' });
+    const { current, next, revoked } = publicKeys.production;
+    expect(ring.byKeyId).toEqual({ [current.keyId]: current.publicKey, [next.keyId]: next.publicKey });
+    expect(ring.revoked).toEqual(revoked);
   });
 
   it('handles a build without a keys file', () => {

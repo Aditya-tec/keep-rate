@@ -27,6 +27,8 @@ export default defineConfig(async () => {
     ],
     test: {
       setupFiles: ['./test/setup.ts'],
+      // workerd under coverage on a busy CI runner can be several times slower than locally.
+      testTimeout: 20_000,
       coverage: {
         provider: 'v8' as const,
         include: ['src/**/*.ts'],

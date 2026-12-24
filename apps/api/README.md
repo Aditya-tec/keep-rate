@@ -31,7 +31,7 @@ In this order (spec 7.2; `src/submit.ts`, tested in `test/pipeline.test.ts`):
 4. `Authorization: KeepRate kr1_...` format, else `401`.
 5. `X-KeepRate-Client` version at least `KR_MIN_CLIENT`, else `426`.
 6. Proof of work for this hour or the previous one, bound to the install and the body, else `403`.
-7. Rate limit, key `HMAC(KR_RL_KEY, ip)`, else `429`.
+7. Rate limit, key `HMAC(KR_RL_KEY, IPv4 address or IPv6 /64)`, else `429`.
 8. JSON parse and strict schema (`client` equals the header), else `400`.
 9. Every skill ID in the signed catalog bloom filter, else `400`. No filter available: accept with
    `ids_verified = 0`.
@@ -60,8 +60,8 @@ In this order (spec 7.2; `src/submit.ts`, tested in `test/pipeline.test.ts`):
 ### Public keys
 
 `scripts/build-info.mjs` (wrangler's `[build]` command) embeds `jobs/keys/public-keys.json` into the bundle,
-together with the commit SHA. Commit that file and redeploy after creating or rotating keys. Until it exists,
-every submission is stored with `ids_verified = 0` (aggregation still filters against the exact catalog).
+together with the commit SHA. Redeploy after rotating keys. A Worker built without that file stores every
+submission with `ids_verified = 0` (aggregation still filters against the exact catalog).
 Do not put `KR_PUBLIC_KEYS_JSON` in `wrangler.toml`: the SR-20 check rejects a variable named `*KEY*`.
 
 ## First deployment (owner, per environment)
@@ -112,8 +112,9 @@ Nothing else. `wrangler tail` shows request headers live, so never paste its out
 ## Rate limiting
 
 The binding (`[[ratelimits]]`) counts per Cloudflare location and is approximate. It is one layer next to the
-proof of work and the per-install throttle, not a strict quota. The key is an HMAC of the full address, so
-someone holding a whole IPv6 prefix can get a fresh counter per address.
+proof of work and the per-install throttle, not a strict quota. The key is an HMAC of the IPv4 address, or of
+the IPv6 /64 prefix (IPv4-mapped addresses count as IPv4). Someone holding a shorter prefix, such as a /48,
+still gets one counter per /64. `net_bucket` is separate and stays at /24 and /48 (spec 7.4).
 
 **VERIFY** that the binding is available on the Workers Free plan (its documentation page does not say).
 If it is not, the fallback is a SQLite-backed Durable Object (free plan): one object per limiter key
