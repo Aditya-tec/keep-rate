@@ -149,7 +149,7 @@ Do H-06 first: the CLI build embeds the public keys.
 
   `--provenance=false` is needed because provenance can only be produced in CI. Type the one-time code yourself.
 - [ ] npmjs.com → package `keeprate-cli` → **Settings → Trusted publishing → GitHub Actions**:
-      user `Aditya-tec`, repository `keeprate`, workflow `release-cli.yml`, environment `npm-release`,
+      user `Aditya-tec`, repository `keep-rate`, workflow `release-cli.yml`, environment `npm-release`,
       and explicitly allow **npm publish**.
       CLI alternative (npm 11.15 or newer; check the flags with `npm trust github --help` first):
       `npm trust github keeprate-cli --file release-cli.yml --repo Aditya-tec/keep-rate --env npm-release --allow-publish`
