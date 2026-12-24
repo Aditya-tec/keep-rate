@@ -109,9 +109,10 @@ the GitHub environment secrets listed in H-02.
 
 ## H-06 Signing keys and Worker secrets
 
-- [ ] Run `pnpm keys:generate`. It writes private keys to `~/keeprate-secrets/`, outside the repository, and
-      prints the public key JSON.
-- [ ] Put the printed JSON in `jobs/keys/public-keys.json` and commit it. That file is public only.
+- [x] Keys generated on 2026-12-24 by the lead agent with `pnpm keys:generate --write-public`: private keys are in
+      `C:\\Users\\kalam\\keeprate-secrets\\` (`kr-prod-2026a.pem` = current, `kr-prod-2027a.pem` = next/offline,
+      `kr-stg-2026a.pem` = staging). They were never printed.
+- [x] `jobs/keys/public-keys.json` committed (public only).
 - [ ] Set the signing keys, using the file names the script printed:
       `gh secret set KR_SIGNING_KEY_CURRENT --env data-publish < ~/keeprate-secrets/<production current key>`
       `gh secret set KR_SIGNING_KEY_CURRENT --env production < ~/keeprate-secrets/<production current key>`
