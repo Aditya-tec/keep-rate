@@ -4,9 +4,15 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "typecheck": "tsc -p tsconfig.json",
-    "test": "vitest run",
-    "test:coverage": "vitest run --coverage"
+    "build-info": "node scripts/build-info.mjs",
+    "dev": "wrangler dev --env staging",
+    "typecheck": "node scripts/build-info.mjs && tsc -p tsconfig.json && tsc -p tsconfig.node.json",
+    "test": "node scripts/build-info.mjs && vitest run",
+    "test:coverage": "node scripts/build-info.mjs && vitest run --coverage",
+    "migrate:staging": "wrangler d1 migrations apply keeprate-staging --remote --env staging",
+    "migrate:production": "wrangler d1 migrations apply keeprate-prod --remote --env production",
+    "deploy:staging": "wrangler deploy --env staging",
+    "deploy:production": "wrangler deploy --env production"
   },
   "dependencies": {
     "@keeprate/protocol": "workspace:*"
