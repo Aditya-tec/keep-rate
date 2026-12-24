@@ -1,0 +1,71 @@
+---
+import { BADGE_MIN_N, PUBLISH_MIN_N, RETENTION_DAYS } from '@keeprate/protocol';
+import { REPO_URL } from '../copy';
+import Base from '../layouts/Base.astro';
+---
+
+<Base
+  title="FAQ · KeepRate"
+  description="Questions about KeepRate: what it uploads, what keep rate means, private skills, deleting data and badges."
+  path="/faq/"
+>
+  <h1>Questions</h1>
+
+  <h2 id="upload">Does it upload anything?</h2>
+  <p>
+    Not unless you ask. The default command makes zero network requests. <code>npx keeprate-cli share</code> shows the
+    exact anonymous snapshot and asks before sending it. See <a href="/privacy/">privacy</a>.
+  </p>
+
+  <h2 id="keep-rate">What is keep rate?</h2>
+  <p>
+    The share of eligible installs (14 days or older) that used a skill at least once in the last 30 days. See the
+    <a href="/methodology/">methodology</a>.
+  </p>
+
+  <h2 id="low-keep">Does a low keep rate mean a bad skill?</h2>
+  <p>No. Some skills are situational. Keep rate measures habit, not quality.</p>
+
+  <h2 id="private">Why does my receipt say “PRIVATE SKILL”?</h2>
+  <p>
+    Only skills in the public catalog get a name. Your own skills, forks you edited and skills that have not been
+    indexed stay private: their names never appear in the link.
+  </p>
+
+  <h2 id="too-new">Why is a skill marked NEW?</h2>
+  <p>It was installed less than 14 days ago, which is too new to judge.</p>
+
+  <h2 id="tokens">How accurate is the token number?</h2>
+  <p>
+    It is an estimate of what unused skills add to every turn. Tokenizers vary, and Claude Code caps and may drop
+    descriptions when the listing overflows. Claude Code’s own <code>/skill-doctor</code> reports context cost for your
+    setup.
+  </p>
+
+  <h2 id="delete">How do I delete what I shared?</h2>
+  <p>Run <code>npx keeprate-cli forget</code>.</p>
+
+  <h2 id="lost-identity">What if I lose my identity file?</h2>
+  <p>
+    Then nobody can prove the old snapshot is yours, so you can no longer update or delete it. It expires on its own
+    after {RETENTION_DAYS} days without a refresh.
+  </p>
+
+  <h2 id="badge">Why does my skill have no badge or percentage?</h2>
+  <p>
+    A badge exists once {BADGE_MIN_N} contributors have the skill installed. A percentage appears once at least {PUBLISH_MIN_N}
+    contributors from 10 or more networks have had it for 14 days.
+  </p>
+
+  <h2 id="package">Why <code>keeprate-cli</code> and not <code>keeprate</code>?</h2>
+  <p>The npm package called <code>keeprate</code> belongs to an unrelated project. Do not run it for this tool.</p>
+
+  <h2 id="opt-out">Can I remove my skill from the catalog?</h2>
+  <p>
+    Yes. <a href={`${REPO_URL}/issues`}>Open an issue</a> and the repository is added to the blocklist, normally within
+    72 hours.
+  </p>
+
+  <h2 id="anthropic">Is this made by Anthropic?</h2>
+  <p>No. KeepRate is an independent open-source project.</p>
+</Base>

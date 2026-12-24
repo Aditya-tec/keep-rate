@@ -13,7 +13,14 @@
       "!**/fixtures",
       "!**/*.md",
       "!**/*.yml",
-      "!**/*.yaml"
+      "!**/*.yaml",
+      "!!apps/web/public/data",
+      "!!apps/web/public/badge",
+      "!!apps/web/public/shields",
+      "!!apps/web/public/og",
+      "!!apps/web/src/generated",
+      "!!jobs/out",
+      "!!jobs/.cache"
     ]
   },
   "formatter": {

@@ -1,0 +1,28 @@
+---
+import { PUBLISH_MIN_N, type SkillPublicStats } from '@keeprate/protocol';
+import SkillLink from './SkillLink.astro';
+
+interface Props {
+  skills: SkillPublicStats[];
+}
+
+const { skills } = Astro.props;
+---
+
+<ul class="meter-list">
+  {
+    skills.map((skill) => (
+      <li>
+        <span class="meter-name">
+          <SkillLink skill={skill} />
+        </span>
+        <progress max={PUBLISH_MIN_N} value={skill.n ?? 0} aria-label={`Unlocking progress for ${skill.name}`}>
+          {skill.n ?? 0} of {PUBLISH_MIN_N}
+        </progress>
+        <span class="num">
+          {skill.n ?? 0}/{PUBLISH_MIN_N}
+        </span>
+      </li>
+    ))
+  }
+</ul>

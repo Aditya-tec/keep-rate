@@ -5,8 +5,11 @@
   "type": "module",
   "scripts": {
     "dev": "astro dev",
-    "build": "astro build",
+    "build": "node scripts/ensure-data.mjs && astro build",
+    "fixture": "tsx scripts/dev-fixture.mjs",
+    "serve": "node scripts/serve.mjs",
     "typecheck": "astro check",
+    "budgets": "node scripts/check-budgets.mjs",
     "test": "vitest run",
     "test:e2e": "playwright test"
   },
@@ -14,8 +17,10 @@
     "@keeprate/protocol": "workspace:*"
   },
   "devDependencies": {
+    "@astrojs/check": "0.9.12",
     "@axe-core/playwright": "4.14.1",
     "@playwright/test": "1.66.1",
-    "astro": "7.5.3"
+    "astro": "7.5.3",
+    "typescript": "6.0.3"
   }
 }

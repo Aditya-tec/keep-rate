@@ -1,0 +1,52 @@
+---
+import { ADVISORY_URL, REPO_URL } from '../copy';
+import Base from '../layouts/Base.astro';
+---
+
+<Base
+  title="Security · KeepRate"
+  description="How to report a vulnerability, what is in scope, and the known limits of KeepRate."
+  path="/security/"
+>
+  <h1>Security</h1>
+
+  <h2>Report a vulnerability</h2>
+  <p>
+    Report privately through <a href={ADVISORY_URL}>GitHub private vulnerability reporting</a>. Do not open a public
+    issue for a security problem. Say what is affected, how to reproduce it and what the impact is. Use synthetic data
+    only: never send real transcripts, <code>.claude.json</code> contents, tokens or identity files.
+  </p>
+  <p>
+    Expect an acknowledgement within 72 hours, then a fix, a published advisory and credit if you want it. This is a
+    free, non-commercial project: there is no bug bounty.
+  </p>
+
+  <h2>Scope</h2>
+  <p>
+    In scope: the <code>keeprate-cli</code> npm package, the API, this website with its badges and signed data files,
+    the Claude Code plugin and skills, and the build and release workflows. Especially interesting: anything that makes
+    data leave a machine without consent, reveals private skill names, forges signed data, stores or logs IP addresses
+    or secrets, or manipulates rankings cheaply.
+  </p>
+  <p>
+    Please do not load-test or flood the live site or API, and do not submit fabricated data. The free quotas are
+    shared by everyone.
+  </p>
+
+  <h2>Known limits</h2>
+  <ul>
+    <li>
+      The API runs on a free plan with a daily request quota. A determined flood can stop new submissions until the
+      quota resets at 00:00 UTC. The website, badges and local reports keep working.
+    </li>
+    <li>Rankings are resistant to casual manipulation, not to a determined, well-funded attacker.</li>
+  </ul>
+
+  <h2>Verify a release</h2>
+  <pre><code>{`npm audit signatures
+gh attestation verify keeprate-cli-X.Y.Z.tgz --repo Aditya-tec/keeprate`}</code></pre>
+  <p>
+    See <a href={`${REPO_URL}/blob/main/SECURITY.md`}>SECURITY.md</a> and
+    <a href="/.well-known/security.txt">security.txt</a>.
+  </p>
+</Base>

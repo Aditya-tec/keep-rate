@@ -1,0 +1,10 @@
+{
+  "extends": "astro/tsconfigs/strict",
+  "compilerOptions": {
+    "types": ["node"],
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "allowJs": false
+  },
+  "include": [".astro/types.d.ts", "src", "e2e", "test", "playwright.config.ts", "vitest.config.ts"],
+  "exclude": ["dist", "public", "node_modules"]
+}

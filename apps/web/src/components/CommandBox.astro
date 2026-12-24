@@ -1,0 +1,20 @@
+---
+import { COMMAND } from '../copy';
+
+interface Props {
+  command?: string;
+  label?: string;
+}
+
+const { command = COMMAND, label = `Copy the command ${command}` } = Astro.props;
+---
+
+<div class="command">
+  <code>{command}</code>
+  <button type="button" data-copy={command} aria-label={label} hidden>Copy</button>
+  <span class="status" role="status"></span>
+</div>
+
+<script>
+  import '../scripts/copy';
+</script>

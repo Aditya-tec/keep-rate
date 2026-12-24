@@ -1,0 +1,21 @@
+---
+import { PRIVACY_PROMISE } from '../copy';
+---
+
+<blockquote data-testid="promise">
+  {
+    PRIVACY_PROMISE.map((paragraph) => (
+      <p>
+        {paragraph.map((part) =>
+          typeof part === 'string' ? (
+            part
+          ) : 'code' in part ? (
+            <code>{part.code}</code>
+          ) : (
+            <strong>{part.strong}</strong>
+          ),
+        )}
+      </p>
+    ))
+  }
+</blockquote>

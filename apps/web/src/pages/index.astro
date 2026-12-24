@@ -1,0 +1,192 @@
+---
+import { sanitizeName } from '@keeprate/protocol';
+import CommandBox from '../components/CommandBox.astro';
+import PrivacyPromise from '../components/PrivacyPromise.astro';
+import Receipt from '../components/Receipt.astro';
+import SkillLink from '../components/SkillLink.astro';
+import Unlocking from '../components/Unlocking.astro';
+import { SHARE_COMMAND, TAGLINE } from '../copy';
+import Base from '../layouts/Base.astro';
+import { leaderboard, siteInfo, siteStats } from '../lib/data';
+import { formatDate, formatInt, formatPercent, formatUtcTime } from '../lib/format';
+import { paranoidCommands } from '../lib/paranoid';
+import { receiptView, type ViewItem } from '../lib/receipt-view';
+
+const info = siteInfo();
+const stats = siteStats();
+const board = leaderboard();
+const top = board.mostKept.slice(0, 5);
+const closest = board.unlocking.slice(0, 3);
+const deno = paranoidCommands(info.site, info.api);
+
+const item = (name: string, uses: number, state: ViewItem['state'], isPrivate = false): ViewItem => ({
+  name: sanitizeName(name),
+  uses,
+  state,
+  isPrivate,
+});
+// Entirely fictional skills.
+const example = receiptView(
+  {
+    w: 30,
+    i: 34,
+    e: 28,
+    u: 6,
+    t: 2100,
+    a: 'hoarder',
+    f: 137,
+    items: [
+      item('tidy-commits', 41, 'kept'),
+      item('log-sleuth', 12, 'kept'),
+      item('chart-whisperer', 3, 'kept'),
+      item('pdf-wizard', 0, 'void'),
+      item('', 0, 'void', true),
+      item('brand-new-helper', 0, 'new'),
+    ],
+  },
+  new URL(info.site).host,
+);
+
+const counters = [
+  [stats.contributors, 'contributors'],
+  [stats.skillsTracked, 'public skills tracked'],
+  [stats.skillsPublished, 'with a published keep rate'],
+  [stats.skillsUnlocking, 'unlocking'],
+] as const;
+---
+
+<Base
+  title="KeepRate · which Claude Code skills do you actually use?"
+  description="Stars lie. Keep rate doesn’t. See which of your installed Claude Code skills you actually use and what the unused ones cost. Runs locally; nothing is uploaded by default."
+  path="/"
+>
+  <script slot="head" type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "SoftwareApplication",
+      "name": "KeepRate",
+      "applicationCategory": "DeveloperApplication",
+      "operatingSystem": "Windows, macOS, Linux",
+      "description": "Local, privacy-first report of which Claude Code skills you actually use.",
+      "isAccessibleForFree": true,
+      "license": "https://opensource.org/license/mit",
+      "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
+    }
+  </script>
+
+  <h1>{TAGLINE}</h1>
+  <p class="lead">
+    See which of your installed Claude Code skills you actually use, what the unused ones cost in context, and
+    how your setup compares with everyone else’s.
+  </p>
+  <CommandBox />
+  <p class="small muted">
+    Needs Node.js 20.11 or newer. Runs on your machine, reads only, and the default command makes zero network
+    requests.
+  </p>
+
+  <div class="columns">
+    <section aria-labelledby="example">
+      <h2 id="example">Your Skill Receipt</h2>
+      <figure>
+        <Receipt view={example} />
+        <figcaption>Example with fictional data.</figcaption>
+      </figure>
+    </section>
+
+    <div>
+      <section aria-labelledby="how">
+        <h2 id="how">How it works</h2>
+        <ol>
+          <li><strong>Run it.</strong> It reads your skills and their usage locally and prints a report.</li>
+          <li>
+            <strong>Open your receipt.</strong> The data sits after <code>#</code> in the link, which browsers never
+            send to a server.
+          </li>
+          <li>
+            <strong>Contribute, if you want.</strong> <code>{SHARE_COMMAND}</code> shows the exact anonymous payload
+            and asks before sending it.
+          </li>
+        </ol>
+      </section>
+
+      <section aria-labelledby="numbers">
+        <h2 id="numbers">So far</h2>
+        <ul class="cards">
+          {
+            counters.map(([value, label]) => (
+              <li class="card">
+                <span class="stat-value">{formatInt(value)}</span>
+                <span class="muted">{label}</span>
+              </li>
+            ))
+          }
+        </ul>
+        <p class="small muted">
+          As of {formatUtcTime(stats.generatedAt)} on {formatDate(stats.generatedAt)}. Refreshed every few hours.
+        </p>
+      </section>
+    </div>
+  </div>
+
+  <section aria-labelledby="board">
+    <h2 id="board">Leaderboard preview</h2>
+    {
+      top.length > 0 ? (
+        <table>
+          <caption>Most kept skills</caption>
+          <thead>
+            <tr>
+              <th scope="col">Skill</th>
+              <th scope="col" class="num">Keep rate</th>
+              <th scope="col" class="num">n</th>
+            </tr>
+          </thead>
+          <tbody>
+            {top.map((skill) => (
+              <tr>
+                <th scope="row">
+                  <SkillLink skill={skill} />
+                </th>
+                <td class="num">{skill.keep === undefined ? '—' : formatPercent(skill.keep)}</td>
+                <td class="num">{skill.n === undefined ? '—' : formatInt(skill.n)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : (
+        <Fragment>
+          <p>No skill has a published keep rate yet. A skill needs 25 contributors first.</p>
+          {closest.length > 0 && <Unlocking skills={closest} />}
+        </Fragment>
+      )
+    }
+    <p><a href="/leaderboard/">See the full leaderboard</a></p>
+  </section>
+
+  <section aria-labelledby="privacy">
+    <h2 id="privacy">The privacy promise</h2>
+    <PrivacyPromise />
+    <p><a href="/privacy/">What is read, sent and stored</a></p>
+  </section>
+
+  <section aria-labelledby="paranoid">
+    <h2 id="paranoid">Paranoid mode (Deno)</h2>
+    <p>Deno’s permission system limits what the CLI can touch at all. Not yet tested in CI.</p>
+    <p>Local report, zero network possible:</p>
+    <pre><code>{deno.local}</code></pre>
+    <p>Share, with the network restricted to our two hosts:</p>
+    <pre><code>{deno.share}</code></pre>
+  </section>
+
+  <section aria-labelledby="faq">
+    <h2 id="faq">Questions</h2>
+    <ul>
+      <li><a href="/faq/#upload">Does it upload anything?</a></li>
+      <li><a href="/faq/#low-keep">Does a low keep rate mean a bad skill?</a></li>
+      <li><a href="/faq/#private">Why does my receipt say “PRIVATE SKILL”?</a></li>
+      <li><a href="/faq/#lost-identity">What if I lose my identity file?</a></li>
+    </ul>
+    <p><a href="/faq/">All questions</a></p>
+  </section>
+</Base>

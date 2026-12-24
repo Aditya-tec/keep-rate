@@ -1,0 +1,49 @@
+---
+import { REPO_URL } from '../copy';
+import Base from '../layouts/Base.astro';
+
+const files = [
+  ['stats.json', 'Global counters'],
+  ['distribution.json', 'Setup histograms used for percentiles'],
+  ['badges-index.json', 'Every skill that has a badge'],
+  ['catalog.json', 'The public skill catalog'],
+  ['config.json', 'Client settings, including the pause switch'],
+  ['manifest.json', 'Hashes of the files above'],
+  ['manifest.json.sig', 'Ed25519 signature of the manifest'],
+];
+---
+
+<Base
+  title="Open data · KeepRate"
+  description="KeepRate's aggregate data is open: weekly CSV files and signed JSON, licensed CC BY 4.0."
+  path="/data/"
+>
+  <h1>Open data</h1>
+  <p>
+    Published aggregates are licensed
+    <a href="https://creativecommons.org/licenses/by/4.0/" rel="license">CC BY 4.0</a>. Credit “KeepRate” with a link.
+    Individual snapshots are never published.
+  </p>
+
+  <h2>Weekly CSV files</h2>
+  <p>
+    Published skills only, one file per ISO week, on the
+    <a href={`${REPO_URL}/tree/data/data/aggregates`}><code>data</code> branch</a>. The
+    <a href={`${REPO_URL}/blob/data/data/moderation-log.md`}>moderation log</a> is on the same branch.
+  </p>
+
+  <h2>Signed JSON</h2>
+  <p>Served from <code>/data/v1/</code> and refreshed every few hours.</p>
+  <div class="table-wrap" role="region" aria-label="Signed files" tabindex="0">
+  <table>
+    <thead><tr><th scope="col">File</th><th scope="col">Content</th></tr></thead>
+    <tbody>
+      {files.map(([name, text]) => <tr><th scope="row"><a href={`/data/v1/${name}`}>{name}</a></th><td>{text}</td></tr>)}
+    </tbody>
+  </table>
+  </div>
+  <p>
+    Verify <code>manifest.json.sig</code> against the public key embedded in the
+    <a href={REPO_URL}>open-source CLI</a>, then check each file’s SHA-256.
+  </p>
+</Base>

@@ -1,0 +1,144 @@
+---
+import { BADGE_MIN_N, PUBLISH_MIN_N, sanitizeName, type SkillPageData } from '@keeprate/protocol';
+import CommandBox from '../../components/CommandBox.astro';
+import IntervalBar from '../../components/IntervalBar.astro';
+import Base from '../../layouts/Base.astro';
+import { siteInfo } from '../../lib/data';
+import { badgeMarkdown, formatInt, formatPercent, installSnippet, repoUrl } from '../../lib/format';
+import { staticSkills } from '../../lib/skill-href';
+import { intervalText, STATUS_NOTES, statusHeadline } from '../../lib/skill-text';
+
+/** `jobs og` renders images for this many entries of skill-pages.json (jobs/SITEDATA.md). */
+const SKILLS_WITH_OG_IMAGE = 300;
+
+export function getStaticPaths() {
+  return staticSkills().map((skill, index) => ({ params: { slug: skill.slug }, props: { skill, index } }));
+}
+
+interface Props {
+  skill: SkillPageData;
+  index: number;
+}
+
+const { skill, index } = Astro.props;
+const { site } = siteInfo();
+const name = sanitizeName(skill.name);
+const published = skill.status === 'published' && skill.keep !== undefined;
+const repo = repoUrl(skill.repo, skill.path);
+const install = installSnippet(skill.repo, skill.path);
+const badge = skill.status !== 'collecting' || (skill.n ?? 0) >= BADGE_MIN_N;
+const trend = skill.trend ?? [];
+const points = trend
+  .map((week, i) => `${(i / Math.max(1, trend.length - 1)) * 100},${28 - Math.min(1, Math.max(0, week.keep)) * 26}`)
+  .join(' ');
+---
+
+<Base
+  title={`${name} · ${statusHeadline(skill)} · KeepRate`}
+  description={`Do people keep using ${name} from ${skill.repo}? Real-world usage, not stars.`}
+  path={`/s/${skill.slug}/`}
+  ogImage={index < SKILLS_WITH_OG_IMAGE ? `/og/s/${skill.slug}.png` : '/og/leaderboard.png'}
+  ogImageAlt={`KeepRate card for ${name}: ${statusHeadline(skill)}`}
+>
+  <h1>{name}</h1>
+  <p class="muted">
+    {repo ? <a href={repo} rel="noopener noreferrer nofollow">{skill.repo}</a> : skill.repo} · {skill.path}
+  </p>
+  {skill.description && <p class="lead" data-testid="description">{skill.description}</p>}
+
+  <section aria-labelledby="usage">
+    <h2 id="usage">Real-world usage</h2>
+    <p class="big">{statusHeadline(skill)}</p>
+    <p>{STATUS_NOTES[skill.status]}</p>
+    {
+      published && skill.wilsonLower !== undefined && skill.wilsonUpper !== undefined && (
+        <Fragment>
+          <IntervalBar keep={skill.keep!} lower={skill.wilsonLower} upper={skill.wilsonUpper} />
+          <p class="small muted">{intervalText(skill.wilsonLower, skill.wilsonUpper)}.</p>
+        </Fragment>
+      )
+    }
+    {
+      skill.status === 'unlocking' && (
+        <progress max={PUBLISH_MIN_N} value={skill.n ?? 0} aria-label={`Unlocking progress for ${name}`}>
+          {skill.n ?? 0} of {PUBLISH_MIN_N}
+        </progress>
+      )
+    }
+    <ul class="cards">
+      {
+        published && skill.n !== undefined && (
+          <li class="card">
+            <span class="stat-value">{formatInt(skill.n)}</span>
+            <span class="muted">eligible installs (n)</span>
+          </li>
+        )
+      }
+      {
+        published && skill.heavy !== undefined && (
+          <li class="card">
+            <span class="stat-value">{formatPercent(skill.heavy)}</span>
+            <span class="muted">of keepers use it heavily (10+ times)</span>
+          </li>
+        )
+      }
+      <li class="card">
+        <span class="stat-value">{formatInt(skill.stars)}</span>
+        <span class="muted">GitHub stars{skill.license ? ` · ${skill.license}` : ''}</span>
+      </li>
+      {
+        published && skill.keepRank !== undefined && skill.starsRank !== undefined && (
+          <li class="card">
+            <span class="stat-value">#{skill.keepRank}</span>
+            <span class="muted">by keep rate, #{skill.starsRank} by stars</span>
+          </li>
+        )
+      }
+    </ul>
+    {published && skill.netsOk && <p><span class="pill">Seen on 10+ networks</span></p>}
+  </section>
+
+  {
+    published && trend.length > 1 && (
+      <section aria-labelledby="trend">
+        <h2 id="trend">Weekly trend</h2>
+        <svg
+          class="sparkline"
+          viewBox="0 0 100 30"
+          preserveAspectRatio="none"
+          role="img"
+          aria-label={`Keep rate by week: ${trend.map((w) => `${w.week} ${formatPercent(w.keep)}`).join(', ')}`}
+        >
+          <polyline points={points} vector-effect="non-scaling-stroke" />
+        </svg>
+      </section>
+    )
+  }
+
+  <section aria-labelledby="install">
+    <h2 id="install">Install</h2>
+    {
+      install ? (
+        <CommandBox command={install} label="Copy the install command" />
+      ) : (
+        <p>See the repository for install instructions.</p>
+      )
+    }
+    <p class="small muted">Third-party code: read it before you install it. KeepRate does not review skills.</p>
+  </section>
+
+  <section aria-labelledby="badge">
+    <h2 id="badge">Badge for your README</h2>
+    {
+      badge ? (
+        <CommandBox command={badgeMarkdown(site, skill.slug)} label="Copy the badge Markdown" />
+      ) : (
+        <p>A badge appears once {BADGE_MIN_N} contributors have this skill installed.</p>
+      )
+    }
+  </section>
+
+  <p>
+    <a href="/leaderboard/">Leaderboard</a> · <a href="/methodology/">Methodology</a>
+  </p>
+</Base>

@@ -1,0 +1,46 @@
+---
+import { ARCHETYPES, type ArchetypeKey, bandRangeLabel, type Band, reachablePairs } from '@keeprate/protocol';
+import ArchetypeArt from '../../../components/ArchetypeArt.astro';
+import CommandBox from '../../../components/CommandBox.astro';
+import Base from '../../../layouts/Base.astro';
+import { ARCHETYPE_LINES } from '../../../lib/archetype-copy';
+
+export function getStaticPaths() {
+  return reachablePairs().map(({ key, band }) => ({ params: { archetype: key, band } }));
+}
+
+const { archetype, band } = Astro.params as { archetype: ArchetypeKey; band: Band };
+const label = ARCHETYPES[archetype];
+const range = bandRangeLabel(band);
+const summary = range === undefined ? `${label} · a fresh setup` : `${label} · keep rate ${range}`;
+---
+
+<Base
+  title={`${summary} · KeepRate`}
+  ogTitle={summary}
+  description={`${ARCHETYPE_LINES[archetype]} Which of your Claude Code skills do you actually use? Get your own Skill Receipt.`}
+  path={`/c/${archetype}/${band}/`}
+  ogImage={`/og/c/${archetype}/${band}.png`}
+  ogImageAlt={`KeepRate share card: ${summary}`}
+>
+  <ArchetypeArt archetype={archetype} />
+  <h1>{label}</h1>
+  <p class="lead">{range === undefined ? 'A fresh setup' : `Keep rate ${range}`}</p>
+  <p>{ARCHETYPE_LINES[archetype]}</p>
+
+  <section id="numbers" hidden aria-labelledby="numbers-title">
+    <h2 id="numbers-title">This setup</h2>
+    <ul class="cards" id="number-cards"></ul>
+    <p id="contributor"></p>
+    <p class="small muted">Numbers as shared by its owner. Tokens per turn are an estimate.</p>
+  </section>
+
+  <h2>Get your receipt</h2>
+  <p>Runs on your machine. Nothing is uploaded unless you choose to contribute.</p>
+  <CommandBox />
+  <p><a href="/">What is KeepRate?</a> · <a href="/leaderboard/">See what people keep</a></p>
+</Base>
+
+<script>
+  import '../../../scripts/share';
+</script>

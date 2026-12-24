@@ -1,0 +1,49 @@
+---
+import { sha256Sync, utf8Encode } from '@keeprate/protocol';
+import { BARCODE_WIDTH, barcodeBars, MARK_TEXT, MARKS, PRIVATE_NAME, type ReceiptView, usesMark } from '../lib/receipt-view';
+
+interface Props {
+  view: ReceiptView;
+}
+
+const { view } = Astro.props;
+const bars = barcodeBars(sha256Sync(utf8Encode(view.footerLine)));
+---
+
+<div class="receipt">
+  <p class="receipt-title">KEEPRATE · SKILL RECEIPT</p>
+  <p class="receipt-sub">~/.claude · last {view.window} days</p>
+  <hr class="receipt-rule" />
+  <ul aria-label="Skills">
+    {
+      view.items.map((item) => (
+        <li class="receipt-item">
+          <span class="ri-name">{item.isPrivate ? PRIVATE_NAME : item.name}</span>
+          <span>{usesMark(item)}</span>
+          <span class={`ri-mark mark-${item.state}`}>
+            <span aria-hidden="true">{MARKS[item.state]}</span>
+            <span class="sr-only">{MARK_TEXT[item.state]}</span>
+          </span>
+        </li>
+      ))
+    }
+  </ul>
+  {view.more > 0 && <p class="receipt-more">+ {view.more} more skills</p>}
+  <hr class="receipt-rule" />
+  <dl class="receipt-totals">
+    {
+      view.totals.map(([label, value]) => (
+        <div>
+          <dt>{label}</dt>
+          <dd>{value}</dd>
+        </div>
+      ))
+    }
+  </dl>
+  <hr class="receipt-rule" />
+  <p>{view.footerLine}</p>
+  <svg class="barcode" viewBox={`0 0 ${BARCODE_WIDTH} 40`} preserveAspectRatio="none" aria-hidden="true">
+    {bars.map((bar) => <rect x={bar.x} y="0" width={bar.w} height="40" />)}
+  </svg>
+  <p class="receipt-foot">{view.host} · npx keeprate-cli</p>
+</div>
