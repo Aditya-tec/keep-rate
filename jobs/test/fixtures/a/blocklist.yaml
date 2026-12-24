@@ -1,0 +1,4 @@
+repos:
+  - repo: Blocked/Repo
+    reason: synthetic opt-out
+    added: "2026-12-24"

@@ -1,0 +1,12 @@
+# Synthetic sources for tests.
+repos:
+  - { repo: acme/skills, role: author }
+  - { repo: beta/collection, role: aggregator }
+  - { repo: missing/repo, role: author }
+marketplaces:
+  - acme/skills
+discovery:
+  github_search:
+    - "topic:claude-skills stars:>=20"
+    - "topic:agent-skills stars:>=20"
+  max_repos: 50

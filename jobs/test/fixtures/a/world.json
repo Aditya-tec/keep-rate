@@ -1,0 +1,261 @@
+{
+ "repos": {
+  "Acme/Skills": {
+   "meta": {
+    "full_name": "Acme/Skills",
+    "created_at": "2024-01-01T00:00:00Z",
+    "stargazers_count": 100,
+    "default_branch": "main",
+    "fork": false,
+    "license": {
+     "spdx_id": "MIT"
+    }
+   },
+   "files": {
+    "skills/pdf-wizard/SKILL.md": "---\nname: pdf-wizard\ndescription: Fills synthetic PDF forms for tests.\n---\n\nSynthetic fixture body.\n",
+    ".claude/skills/pdf-wizard/SKILL.md": "---\nname: pdf-wizard\ndescription: Fills synthetic PDF forms for tests.\n---\n\nSynthetic fixture body.\n",
+    "skills/shared-notes/SKILL.md": "---\nname: shared-notes\ndescription: Keeps synthetic notes for tests.\n---\n\nSynthetic fixture body.\n",
+    "skills/Folder-Alias/SKILL.md": "---\nname: frontmatter-name\ndescription: Name differs from its folder.\n---\n\nSynthetic fixture body.\n",
+    "skills/no-frontmatter/SKILL.md": "# Heading used as the description \u001b[31mred\u001b[0m\n\nMore text.\n",
+    "skills/bad name/SKILL.md": "---\nname: bad\ndescription: A folder name with a space.\n---\n\nSynthetic fixture body.\n",
+    "skills/lowercase/skill.md": "---\nname: lower\ndescription: Wrong file name case.\n---\n\nSynthetic fixture body.\n",
+    "SKILL.md": "---\nname: root\ndescription: A skill file at the repository root.\n---\n\nSynthetic fixture body.\n",
+    ".claude-plugin/marketplace.json": "{\"name\":\"acme-market\",\"plugins\":[{\"name\":\"documents\",\"source\":\"./\",\"skills\":[\"./skills/pdf-wizard\",\"./skills/Folder-Alias\"]},{\"name\":\"external\",\"source\":{\"source\":\"github\",\"repo\":\"other/plugin-repo\"}},{\"name\":\"nested\",\"source\":{\"source\":\"git-subdir\",\"url\":\"https://github.com/other/plugin-repo.git\",\"path\":\"nested\"}},{\"name\":\"from-npm\",\"source\":{\"source\":\"npm\",\"package\":\"synthetic\"}},{\"name\":\"escape\",\"source\":\"../elsewhere\"},{\"name\":\"gone\",\"source\":{\"source\":\"url\",\"url\":\"https://github.com/none/such.git\"}}]}"
+   },
+   "extraTree": [
+    {
+     "path": "skills/link/SKILL.md",
+     "mode": "120000",
+     "type": "blob",
+     "sha": "link",
+     "size": 20
+    },
+    {
+     "path": "skills/huge/SKILL.md",
+     "mode": "100644",
+     "type": "blob",
+     "sha": "huge",
+     "size": 300000
+    },
+    {
+     "path": "skills/absent/SKILL.md",
+     "mode": "100644",
+     "type": "blob",
+     "sha": "absent",
+     "size": 10
+    }
+   ]
+  },
+  "beta/collection": {
+   "meta": {
+    "full_name": "beta/collection",
+    "created_at": "2020-01-01T00:00:00Z",
+    "stargazers_count": 90000,
+    "default_branch": "main",
+    "fork": false,
+    "license": null
+   },
+   "files": {
+    "all/pdf-wizard/SKILL.md": "---\nname: pdf-wizard\ndescription: Fills synthetic PDF forms for tests.\n---\n\nSynthetic fixture body.\n",
+    "all/shared-notes/SKILL.md": "---\nname: shared-notes\ndescription: Keeps synthetic notes for tests.\n---\n\nSynthetic fixture body.\n",
+    "all/only-here/SKILL.md": "---\nname: only-here\ndescription: Exists in the aggregator only.\n---\n\nSynthetic fixture body.\n"
+   }
+  },
+  "gamma/tool": {
+   "meta": {
+    "full_name": "gamma/tool",
+    "created_at": "2021-01-01T00:00:00Z",
+    "stargazers_count": 50,
+    "default_branch": "main",
+    "fork": false,
+    "license": {
+     "spdx_id": "MIT"
+    }
+   },
+   "files": {
+    "skills/shared-notes/SKILL.md": "---\nname: shared-notes\ndescription: Keeps synthetic notes for tests.\n---\n\nSynthetic fixture body.\n"
+   }
+  },
+  "delta/older": {
+   "meta": {
+    "full_name": "delta/older",
+    "created_at": "2022-01-01T00:00:00Z",
+    "stargazers_count": 1,
+    "default_branch": "main",
+    "fork": false,
+    "license": {
+     "spdx_id": "MIT"
+    }
+   },
+   "files": {
+    "skills/dup/SKILL.md": "---\nname: dup\ndescription: The same synthetic skill in two places.\n---\n\nSynthetic fixture body.\n"
+   }
+  },
+  "delta/newer": {
+   "meta": {
+    "full_name": "delta/newer",
+    "created_at": "2023-01-01T00:00:00Z",
+    "stargazers_count": 999,
+    "default_branch": "main",
+    "fork": false,
+    "license": {
+     "spdx_id": "NOASSERTION"
+    }
+   },
+   "files": {
+    "skills/dup/SKILL.md": "---\nname: dup\ndescription: The same synthetic skill in two places.\n---\n\nSynthetic fixture body.\n"
+   }
+  },
+  "epsilon/fork": {
+   "meta": {
+    "full_name": "epsilon/fork",
+    "created_at": "2019-01-01T00:00:00Z",
+    "stargazers_count": 1,
+    "default_branch": "main",
+    "fork": true,
+    "license": {
+     "spdx_id": "MIT"
+    }
+   },
+   "files": {
+    "skills/forked/SKILL.md": "---\nname: forked\ndescription: Fork.\n---\n\nSynthetic fixture body.\n"
+   }
+  },
+  "blocked/repo": {
+   "meta": {
+    "full_name": "blocked/repo",
+    "created_at": "2019-01-01T00:00:00Z",
+    "stargazers_count": 1,
+    "default_branch": "main",
+    "fork": false,
+    "license": {
+     "spdx_id": "MIT"
+    }
+   },
+   "files": {
+    "skills/blocked/SKILL.md": "---\nname: blocked\ndescription: Opted out.\n---\n\nSynthetic fixture body.\n"
+   }
+  },
+  "trunc/repo": {
+   "meta": {
+    "full_name": "trunc/repo",
+    "created_at": "2019-01-01T00:00:00Z",
+    "stargazers_count": 1,
+    "default_branch": "main",
+    "fork": false,
+    "license": {
+     "spdx_id": "MIT"
+    }
+   },
+   "truncated": true,
+   "files": {
+    "skills/t/SKILL.md": "---\nname: t\ndescription: Truncated.\n---\n\nSynthetic fixture body.\n"
+   }
+  },
+  "other/plugin-repo": {
+   "meta": {
+    "full_name": "other/plugin-repo",
+    "created_at": "2025-01-01T00:00:00Z",
+    "stargazers_count": 7,
+    "default_branch": "main",
+    "fork": false,
+    "license": {
+     "spdx_id": "MIT"
+    }
+   },
+   "files": {
+    ".claude-plugin/plugin.json": "{\"name\":\"ext-tools\"}",
+    "skills/helper/SKILL.md": "---\nname: helper\ndescription: A skill from an external plugin repository.\n---\n\nSynthetic fixture body.\n",
+    "nested/.claude-plugin/plugin.json": "{\"name\":\"nested-plugin\",\"skills\":\"./extra\"}",
+    "nested/skills/inner/SKILL.md": "---\nname: inner\ndescription: In the default folder of a nested plugin.\n---\n\nSynthetic fixture body.\n",
+    "nested/extra/bonus/SKILL.md": "---\nname: bonus\ndescription: In a custom folder of a nested plugin.\n---\n\nSynthetic fixture body.\n"
+   }
+  }
+ },
+ "search": {
+  "topic:claude-skills stars:>=20": [
+   {
+    "full_name": "gamma/tool",
+    "created_at": "2021-01-01T00:00:00Z",
+    "stargazers_count": 50,
+    "default_branch": "main",
+    "fork": false,
+    "license": {
+     "spdx_id": "MIT"
+    }
+   },
+   {
+    "full_name": "delta/older",
+    "created_at": "2022-01-01T00:00:00Z",
+    "stargazers_count": 1,
+    "default_branch": "main",
+    "fork": false,
+    "license": {
+     "spdx_id": "MIT"
+    }
+   },
+   {
+    "full_name": "epsilon/fork",
+    "created_at": "2019-01-01T00:00:00Z",
+    "stargazers_count": 1,
+    "default_branch": "main",
+    "fork": true,
+    "license": {
+     "spdx_id": "MIT"
+    }
+   },
+   {
+    "full_name": "blocked/repo",
+    "created_at": "2019-01-01T00:00:00Z",
+    "stargazers_count": 1,
+    "default_branch": "main",
+    "fork": false,
+    "license": {
+     "spdx_id": "MIT"
+    }
+   },
+   {
+    "full_name": "Acme/Skills",
+    "created_at": "2024-01-01T00:00:00Z",
+    "stargazers_count": 100,
+    "default_branch": "main",
+    "fork": false,
+    "license": {
+     "spdx_id": "MIT"
+    }
+   }
+  ],
+  "topic:agent-skills stars:>=20": [
+   {
+    "full_name": "delta/newer",
+    "created_at": "2023-01-01T00:00:00Z",
+    "stargazers_count": 999,
+    "default_branch": "main",
+    "fork": false,
+    "license": {
+     "spdx_id": "NOASSERTION"
+    }
+   },
+   {
+    "full_name": "delta/older",
+    "created_at": "2022-01-01T00:00:00Z",
+    "stargazers_count": 1,
+    "default_branch": "main",
+    "fork": false,
+    "license": {
+     "spdx_id": "MIT"
+    }
+   },
+   {
+    "full_name": "trunc/repo",
+    "created_at": "2019-01-01T00:00:00Z",
+    "stargazers_count": 1,
+    "default_branch": "main",
+    "fork": false,
+    "license": {
+     "spdx_id": "MIT"
+    }
+   }
+  ]
+ }
+}
