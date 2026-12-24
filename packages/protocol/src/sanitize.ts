@@ -16,11 +16,18 @@ function strip(text: string): string {
   return text.replace(ANSI, '').replace(INVISIBLE, '');
 }
 
-/** A name that is safe to print: at most 64 code points of letters, digits, punctuation, symbols, spaces. */
+/**
+ * A name that is safe to print: at most 64 code points of letters, digits, punctuation, symbols, spaces
+ * and combining marks (Devanagari, Thai and others need them). At most two marks in a row are kept, so
+ * that stacked "Zalgo" text cannot spill over other lines, and a leading mark (nothing to sit on) is
+ * dropped.
+ */
 export function sanitizeName(name: string): string {
   const clean = strip(name)
     .normalize('NFC')
-    .replace(/[^\p{L}\p{N}\p{P}\p{S} ]/gu, '?');
+    .replace(/[^\p{L}\p{M}\p{N}\p{P}\p{S} ]/gu, '?')
+    .replace(/^\p{M}+/u, '')
+    .replace(/(\p{M}{2})\p{M}+/gu, '$1');
   return Array.from(clean).slice(0, NAME_MAX_CHARS).join('');
 }
 

@@ -34,7 +34,8 @@ builders throw `TypeError` / `RangeError` only on programming errors. `...Sync` 
 - `parseSkillOverrides(raw)` -> `Map<name, SkillOverride> | undefined`; `SKILL_OVERRIDES`.
 
 ### display, analysis
-- `sanitizeName(s)` (64 code points), `sanitizeMessage(s)` (ASCII, 200).
+- `sanitizeName(s)` (64 code points; combining marks kept, at most 2 in a row, none leading),
+  `sanitizeMessage(s)` (ASCII, 200).
 - `archetypeFor({ installed, eligible, used })` -> `{ key, label, band }`; `reachablePairs()` (24 pairs);
   `ARCHETYPES`, `ARCHETYPE_KEYS`, `BANDS`, `isArchetypeKey`, `isBand`, `bandRangeLabel(band)`.
 - `tokensEstimate({ name, description, whenToUse?, disableModelInvocation?, override? })`.
