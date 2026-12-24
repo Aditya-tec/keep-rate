@@ -134,12 +134,14 @@ export function compareVersionNames(a: string, b: string): number {
 /**
  * Plugin skills. With a readable installed_plugins.json only what it lists is installed (old versions
  * linger in the cache); without one the cache is walked and the newest version of each plugin wins.
+ * `skip` is asked for every installed plugin, by its "<plugin>@<marketplace>" id (ADR-019).
  */
 export async function pluginFolders(
   ctx: Context,
   cacheRoot: string,
   registry: Registry,
   repos: ReadonlyMap<string, string>,
+  skip: (pluginId: string) => boolean,
 ): Promise<Candidate[]> {
   const out: Candidate[] = [];
   const add = async (
@@ -148,6 +150,7 @@ export async function pluginFolders(
     marketplace: string | null,
     installedAt: number | null,
   ) => {
+    if (skip(marketplace === null ? fallbackName : `${fallbackName}@${marketplace}`)) return;
     const name = await pluginName(ctx, root, fallbackName);
     const repo = (marketplace === null ? undefined : repos.get(marketplace)) ?? null;
     out.push(

@@ -428,6 +428,10 @@ async function writePlugins(b: Build): Promise<void> {
       },
     ];
     market(p.marketplace, p.repo).plugins.add(p.plugin);
+    // Claude Code precedence: project local > project > user.
+    const settings = b.spec.enabledPlugins;
+    const disabled = { ...settings?.user, ...settings?.project, ...settings?.local }[key] === false;
+    if (disabled && !p.missingCache) b.facts.disabledPlugins++;
     for (const s of p.skills) {
       // The marketplace clone always holds a second copy, which must not be counted twice.
       writeSkill(
@@ -444,19 +448,23 @@ async function writePlugins(b: Build): Promise<void> {
         },
         false,
       );
-      if (p.missingCache) {
-        b.facts.notInstalled.push(`${p.plugin}:${s.name ?? s.folder}`);
-        continue;
-      }
-      writeSkill(b, s, {
-        dir: path.join(installPath, 'skills', s.folder),
-        scope: 'plugin',
-        invokePrefix: `${p.plugin}:`,
-        installedAt,
-        installedAtSource: 'plugin',
-        mtime: updated,
-        project: null,
-      });
+      if (p.missingCache || disabled) b.facts.notInstalled.push(`${p.plugin}:${s.name ?? s.folder}`);
+      if (p.missingCache) continue;
+      // A disabled plugin keeps its files; its skills just are not installed as far as counts go.
+      writeSkill(
+        b,
+        s,
+        {
+          dir: path.join(installPath, 'skills', s.folder),
+          scope: 'plugin',
+          invokePrefix: `${p.plugin}:`,
+          installedAt,
+          installedAtSource: 'plugin',
+          mtime: updated,
+          project: null,
+        },
+        !disabled,
+      );
     }
     if (!p.missingCache) {
       writeJson(b, path.join(installPath, '.claude-plugin', 'plugin.json'), manifest(p, version));
@@ -550,24 +558,33 @@ async function writeLinks(b: Build): Promise<void> {
 
 function writeSettings(b: Build): void {
   const o = b.spec.overrides ?? {};
+  const plugins = b.spec.enabledPlugins ?? {};
   const decoys = b.spec.overrideDecoys ?? [];
   const files = [
-    { map: o.user, file: path.join(b.cfgDir, 'settings.json'), secret: CANARY.settingsEnvSecret, decoys },
+    {
+      map: o.user,
+      enabled: plugins.user,
+      file: path.join(b.cfgDir, 'settings.json'),
+      secret: CANARY.settingsEnvSecret,
+      decoys,
+    },
     {
       map: o.project,
+      enabled: plugins.project,
       file: path.join(b.cwd, '.claude', 'settings.json'),
       secret: CANARY.localSettingsEnvSecret,
       decoys: [],
     },
     {
       map: o.local,
+      enabled: plugins.local,
       file: path.join(b.cwd, '.claude', 'settings.local.json'),
       secret: CANARY.localSettingsEnvSecret,
       decoys: [],
     },
   ];
   for (const f of files) {
-    if (!f.map && f.decoys.length === 0 && !b.spec.settingsSecrets) continue;
+    if (!f.map && !f.enabled && f.decoys.length === 0 && !b.spec.settingsSecrets) continue;
     const decoyMap = Object.fromEntries(f.decoys.map((n) => [n, 'off']));
     writeJson(b, f.file, {
       model: 'claude-synthetic-1',
@@ -575,6 +592,7 @@ function writeSettings(b: Build): void {
       env: { SERVICE_API_KEY: f.secret, NOTE: `"skillOverrides": ${JSON.stringify(decoyMap)}` },
       permissions: { allow: ['Bash(npm test:*)'], skillOverrides: decoyMap },
       ...(f.map ? { skillOverrides: f.map } : {}),
+      ...(f.enabled ? { enabledPlugins: f.enabled } : {}),
     });
   }
   // Claude Code precedence: project local > project > user.
@@ -847,6 +865,7 @@ export async function materialize(
         transcripts: { files: 0, timestamps: [], uses: [] },
         hasPluginsJson: false,
         hasLock: false,
+        disabledPlugins: 0,
         symlinksSupported: symlinks,
         permissionDeniedSupported: deniable,
         warnings: [...(spec.expect?.warnings ?? [])],

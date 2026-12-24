@@ -57,7 +57,7 @@ home), `scenario`, `slow`, `cleanup()`.
 The top level describes the **default run**: config dirs plus the current project's skills.
 `expected.allProjects` is the same report with `--all-projects`.
 
-- `installed`: Discovered skills whose effective override is not `off`. Includes shadowed duplicates. Marketplace clones, nested `SKILL.md` files, broken or looping links, unlinked lock entries and plugins with no cache are not discovered.
+- `installed`: Discovered skills whose effective override is not `off`. Includes shadowed duplicates. Marketplace clones, nested `SKILL.md` files, broken or looping links, unlinked lock entries, plugins with no cache and plugins set to `false` in `enabledPlugins` (same precedence as overrides) are not discovered; `disabledPlugins` counts the last kind.
 - `eligible`: Installed with `installedAt <= now - 14d`. `installedAt` = plugin `installedAt`, else lock `installedAt`, else mtime.
 - `used`: Eligible and (`skillUsage.lastUsedAt` in the 30-day window, or at least one transcript invocation in it). A too-new skill never counts, however much it is used.
 - `unused`, `tooNew`, `disabled`: `eligible - used`; installed and not eligible; override `off`.
@@ -123,6 +123,7 @@ in-window invocation), `tokensEstimate`, `fingerprint` (spec 4.3; `null` for hos
 | `skill-overrides`, `disable-model-invocation`, `when-to-use` | Token and counting exceptions, 1536 cap                                                           |
 | `managed-skills`                                             | Enterprise skills                                                                                 |
 | `marketplace-clones-not-installed`                           | Clones only                                                                                       |
+| `disabled-plugin`                                            | `enabledPlugins`: one plugin off, one re-enabled by local settings                                |
 | `demo`                                                       | Spec 6.2 numbers: 34 installed, 28 eligible, 6 used, 22 unused (2,100 tokens), 6 too new, hoarder |
 
 ## ScenarioSpec

@@ -153,6 +153,12 @@ export interface ScenarioSpec {
   };
   /** Skills named by nested `skillOverrides` decoys that a correct reader ignores. */
   overrideDecoys?: string[];
+  /** `enabledPlugins` ("<plugin>@<marketplace>": boolean) per settings file, like `overrides`. */
+  enabledPlugins?: {
+    user?: Record<string, boolean>;
+    project?: Record<string, boolean>;
+    local?: Record<string, boolean>;
+  };
   /** Write all three settings files (with secrets in `env`) even without overrides. */
   settingsSecrets?: boolean;
   sessions?: SessionSpec[];
@@ -229,6 +235,8 @@ export interface ExpectedReport {
 
 export interface ExpectedResult extends ExpectedReport {
   windowDays: 30;
+  /** Installed plugins switched off by `enabledPlugins`; their skills are not listed. */
+  disabledPlugins: number;
   /** No Claude Code data at all (CLI exit code 3). */
   noData: boolean;
   /** Bitmask: 1 skillUsage, 2 transcripts, 4 installed_plugins.json, 8 skills.sh lock. */

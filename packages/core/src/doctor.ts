@@ -46,6 +46,8 @@ export interface DoctorReport {
     managedDirsFound: number;
     syncedPluginDirs: number;
   };
+  /** "disabled plugins: N": installed but switched off in settings. Never names, in either mode. */
+  disabledPlugins: number;
   /** Not present when redacted. */
   locations?: DoctorLocation[];
   transcripts: {
@@ -196,6 +198,7 @@ export function doctorReport(analysis: Analysis, options: { redacted: boolean })
       managedDirsFound: detail.managedDirs.filter((d) => d.found).length,
       syncedPluginDirs: detail.syncedPluginDirs,
     },
+    disabledPlugins: detail.disabledPlugins,
     transcripts: {
       projectDirs: stats.projectDirs,
       files: stats.transcriptFiles,

@@ -476,6 +476,70 @@ describe('.claude.json and settings', () => {
     expect(codes(big)).toEqual({ 'settings-unreadable': 1 });
   });
 
+  describe('enabledPlugins (ADR-019)', () => {
+    const skillAt = (id: string, name: string) => ({
+      [`${CACHE}/mkt/${id}/1.0.0/skills/${name}/SKILL.md`]: skillMd(name),
+    });
+    const registry = (...ids: string[]) =>
+      JSON.stringify({
+        version: 2,
+        plugins: Object.fromEntries(
+          ids.map((id) => [`${id}@mkt`, [{ scope: 'user', installPath: `${CACHE}/mkt/${id}/1.0.0` }]]),
+        ),
+      });
+    const settings = (enabledPlugins: unknown, extra: object = {}) =>
+      JSON.stringify({ env: { TOKEN: 'x' }, enabledPlugins, ...extra });
+    const tree = { ...skillAt('one', 'a'), ...skillAt('two', 'b'), ...skillAt('three', 'c') };
+
+    it('follows local over project over the first profile, with or without a registry', async () => {
+      const files = {
+        ...tree,
+        '/h/.claude/settings.json': settings({ 'one@mkt': false, 'two@mkt': false, 'three@mkt': true }),
+        '/h/.claude-work/settings.json': settings({ 'three@mkt': false }),
+        '/h/code/app/.claude/settings.json': settings({ 'two@mkt': true }),
+        '/h/code/app/.claude/settings.local.json': settings({ 'absent@mkt': false }),
+      };
+      for (const extra of [{}, { [PLUGINS_JSON]: registry('one', 'two', 'three', 'uncached') }]) {
+        const options = memOptions(memFs({ ...files, ...extra }));
+        const analysis = await analyze({
+          ...options,
+          env: { ...options.env, configDirs: ['/h/.claude', '/h/.claude-work'] },
+        });
+        expect(invoked(analysis)).toEqual(['three:c', 'two:b']);
+        expect(analysis.totals).toMatchObject({ installed: 2, disabled: 0 });
+        expect(analysis.pluginCount).toBe(2);
+        expect(analysis.sourceDetail.disabledPlugins).toBe(1);
+      }
+    });
+
+    it('matches a plugin without a marketplace by its bare name, and counts only installed ones', async () => {
+      const bare = JSON.stringify({ plugins: { solo: [{ installPath: `${CACHE}/mkt/one/1.0.0` }] } });
+      const { analysis } = await run({
+        ...tree,
+        [PLUGINS_JSON]: bare,
+        '/h/.claude/settings.json': settings({ solo: false, 'ghost@mkt': false }),
+      });
+      expect(analysis.skills).toEqual([]);
+      expect(analysis.sourceDetail.disabledPlugins).toBe(1);
+    });
+
+    it.each([
+      ['a string value', { 'one@mkt': false, 'two@mkt': 'no' }],
+      ['a version list', { 'one@mkt': false, 'two@mkt': ['^1.0'] }],
+      ['not an object', ['one@mkt']],
+    ])('rejects the whole value for %s, keeping the overrides', async (_label, value) => {
+      const { analysis } = await run({
+        ...tree,
+        [`${P}/own/SKILL.md`]: skillMd('own'),
+        '/h/.claude/settings.json': settings(value, { skillOverrides: { own: 'off' } }),
+      });
+      expect(invoked(analysis)).toEqual(['one:a', 'own', 'three:c', 'two:b']);
+      expect(find(analysis, 'own').override).toBe('off');
+      expect(analysis.sourceDetail.disabledPlugins).toBe(0);
+      expect(codes(analysis)).toEqual({ 'settings-unreadable': 1 });
+    });
+  });
+
   it('never applies overrides to plugin skills', async () => {
     const { analysis } = await run({
       [`${CACHE}/mkt/tools/1.0.0/skills/x/SKILL.md`]: skillMd('x'),

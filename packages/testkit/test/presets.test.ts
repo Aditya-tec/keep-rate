@@ -70,6 +70,7 @@ const TABLE: Record<ScenarioName, Row> = {
   'managed-skills': [3, 3, 1, 0, 0, 'collector', 'r3', 2, 7, 1],
   'skillusage-fallbacks': [7, 7, 5, 0, 0, 'curator', 'r7', 1, 30, 1],
   'marketplace-clones-not-installed': [3, 3, 1, 0, 0, 'collector', 'r3', 3, 7, 1],
+  'disabled-plugin': [5, 5, 2, 0, 0, 'collector', 'r4', 7, 7, 1],
   demo: [34, 28, 6, 6, 0, 'hoarder', 'r2', 15, 30, 10],
 };
 
@@ -186,6 +187,18 @@ describe('scenario details', () => {
       expect(by.get('frontend-polish')).toMatchObject({ usesWindow: 41, status: 'used' });
       expect(by.get('grill-me')?.usesWindow).toBe(12);
       expect(by.get('paperwork:pdf-wizard')).toMatchObject({ tokensEstimate: 86, status: 'unused' });
+    }));
+
+  it('leaves out the skills of a plugin switched off in settings', () =>
+    withHome('disabled-plugin', ({ expected }) => {
+      expect(expected.disabledPlugins).toBe(1);
+      expect(expected.usedInvokeNames).toEqual(['grill-me', 'paperwork:pdf-wizard']);
+      expect(expected.unusedInvokeNames).toEqual([
+        'atelier:palette-pilot',
+        'paperwork:sheet-shaper',
+        'sql-sensei',
+      ]);
+      expect(expected.notInstalled).toContain('db-tools:migration-marshal');
     }));
 
   it('two sources merge per spec 5.3', () =>

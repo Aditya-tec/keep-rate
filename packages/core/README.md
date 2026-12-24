@@ -100,22 +100,26 @@ object spreads never carry descriptions or paths. `name` and `invokeName` are un
   appear by `fp8` only. `uses` is the transcript count and can be 0 for a used skill (evidence from
   `skillUsage` only), so renderers must use the `used` flag.
 - **`doctorReport(analysis, { redacted })`**: sources, file-format facts (counts and known `key:type` names),
-  transcript statistics, skill counts and warnings. Not redacted: `locations` and warning `paths` as `~/…`,
-  `./…` (current project) or `<project>/…`. Redacted: no paths and no names at all.
+  transcript statistics, skill counts, `disabledPlugins` (print as "disabled plugins: N") and warnings. Not
+  redacted: `locations` and warning `paths` as `~/…`, `./…` (current project) or `<project>/…`. Redacted: no
+  paths and no names at all.
 
 ## Behaviour worth knowing
 
 - Usage goes to one skill per invoke name (managed, personal, synced, project with the current one first,
   plugin); the others are `shadowed`, unused and left out of `tokensWasted`.
-- `skillOverrides`: `.claude/settings.local.json` > `.claude/settings.json` > user settings (first config dir
-  wins); never applied to plugin skills; only the current project's settings are read.
+- Only `skillOverrides` and `enabledPlugins` are read from settings files, both with the precedence
+  `.claude/settings.local.json` > `.claude/settings.json` > user settings (first config dir wins); only the
+  current project's settings are read. Overrides never apply to plugin skills.
+- A plugin set to `false` in `enabledPlugins` (ADR-019) is left out entirely: not listed, counted, matched or
+  sent. Only the number of such installed plugins is kept, for the doctor. A value that is not
+  `Record<string, boolean>` is ignored as a whole (`settings-unreadable`).
 - Counters from several `.claude.json` files are merged by maximum, not added.
 - With a readable `installed_plugins.json` only listed installations count; otherwise the newest version of
   each cached plugin. Marketplace clones are never counted.
 - A resumed session's copied lines count once (by tool-use id or line uuid). Compaction summaries are ignored.
 - Transcript `cwd` values that are relative or UNC (`\\server\…`) are never opened.
-- Not seen: `enabledPlugins` (only `skillOverrides` may be read from settings), `plugins/synced/`, nested or
-  `--add-dir` skill folders.
+- Not seen: managed-settings files, `plugins/synced/`, nested or `--add-dir` skill folders.
 
 ## Development
 
