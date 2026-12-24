@@ -76,15 +76,31 @@ network counts for only a few installs. Everything else is your decision. Look a
 
 ## What needs review
 
-| File | Says | Where it appears |
-|---|---|---|
-| `review-candidates.json` | Skills with one network over 30% or a burst; identical setups on few networks or one day. No install hashes | `jobs/out/` of an `aggregate` run |
-| `ops-warnings.json` | Badges deferred (over 200 new in a run) or left out (file budget) | `jobs/out/` of a `sitedata` run |
-| `canonicalChanges` in `crawl-report.json` | A skill's canonical repository changed: check it was not taken over | The `catalog` artifact of each `catalog` run (kept 14 days) |
+The repository is public, so CI publishes counts only (ADR-024):
 
-No workflow uploads the first two yet, and the publish logs print only counts. To read them, run the steps
-locally with the D1 variables of `publish` set (this writes the same rows a publish would):
-`pnpm --filter @keeprate/jobs run catalog:fetch-live`, then `... run aggregate`, then `... run sitedata`.
+| Where | What it holds |
+|---|---|
+| `operator-review` artifact of each `publish` run, kept 14 days | Number of review candidates, of warnings by category and of canonical changes |
+| `ops` issue "Publish: warnings to review" | Number of warnings by category, and of review candidates |
+| `ops` issue "Catalog: canonical skill IDs changed" | The skills whose canonical repository changed (public catalog data): check none was taken over |
+
+Close an issue once you have looked; the same findings do not open it again for 7 days. Review candidates open no
+issue, so look at the counts weekly.
+
+For the details (skills, identical setups, network buckets, warning texts), run the steps locally with
+`CF_ACCOUNT_ID`, `CF_D1_DATABASE_ID` and the D1 token `CF_TOKEN_D1_JOBS` set. This writes the same rows a publish
+would.
+
+```sh
+pnpm --filter @keeprate/jobs run catalog:fetch-live
+pnpm --filter @keeprate/jobs run aggregate   # jobs/out/review-candidates.json
+pnpm --filter @keeprate/jobs run sitedata    # jobs/out/ops-warnings.json
+```
+
+Never paste those files or anything from them into an issue.
+
+"catalog artifact rejected" means the site kept the live catalog. The `publish` run's log says which gate failed
+and which `catalog` run it was: check who started that run and what it uploaded.
 
 If a canonical choice is wrong, add the other repository to `catalog/blocklist.yaml`: the earlier choice gets its
 place back by itself when its repository returns.

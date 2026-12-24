@@ -15,6 +15,9 @@ The promise is about what KeepRate itself does. `npx` itself contacts the npm re
 before KeepRate runs. For a run with no network at all, install it once (`npm install -g keeprate-cli`) and run
 `keeprate`, or use a copy Deno has cached (`--cached-only`, no `--allow-net`).
 
+The Claude Code skill does not use `npx`: it has npm install the pinned version into `~/.keeprate/npx`, which
+contacts the npm registry, and runs that copy with `node`.
+
 ## What the CLI reads on your machine
 
 Read only. Nothing under `~/.claude` or in your projects is ever changed.

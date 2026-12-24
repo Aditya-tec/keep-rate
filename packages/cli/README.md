@@ -39,6 +39,8 @@ What is written, and nothing else: `<config>/keeprate/identity.json` (created on
 `$XDG_CONFIG_HOME` or `~/.config` (`%APPDATA%` on Windows); `<cache>` is `$XDG_CACHE_HOME` or `~/.cache`
 (`%LOCALAPPDATA%` on Windows).
 
+The Claude Code skill also has npm install this package into `~/.keeprate/npx` and runs it from there.
+
 No telemetry, no update checks, no crash reporting.
 
 ## Commands

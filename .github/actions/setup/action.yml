@@ -5,6 +5,10 @@ inputs:
     description: Node.js version to install.
     required: false
     default: '26'
+  ignore-scripts:
+    description: Set to "true" to install without running any lifecycle script (jobs that can write the repository).
+    required: false
+    default: 'false'
 runs:
   using: composite
   steps:
@@ -15,4 +19,10 @@ runs:
         cache: pnpm
     - name: Install dependencies
       shell: bash
-      run: pnpm install --frozen-lockfile
+      env:
+        IGNORE_SCRIPTS: ${{ inputs.ignore-scripts }}
+      run: |
+        set -euo pipefail
+        args=(--frozen-lockfile)
+        if [ "$IGNORE_SCRIPTS" = true ]; then args+=(--ignore-scripts); fi
+        pnpm install "${args[@]}"

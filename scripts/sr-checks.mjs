@@ -5,8 +5,8 @@
  *   node scripts/sr-checks.mjs              check this repository
  *   node scripts/sr-checks.mjs --self-test  run the checks against in-memory positive and negative cases
  *
- * Covers SR-20, SR-21, SR-22, SR-23, SR-24, SR-26, SR-32, SR-33, and the SR-25 rules that can be read from
- * the workflow files. Targets that don't exist yet are skipped with a warning, unless CI sets
+ * Covers SR-20, SR-21, SR-22, SR-23, SR-24, SR-26, SR-32, SR-33, SR-36, SR-37, and the SR-25 rules that can
+ * be read from the workflow files. Targets that don't exist yet are skipped with a warning, unless CI sets
  * CI_REQUIRE_DIST, CI_REQUIRE_WEB or CI_REQUIRE_API to 1.
  */
 import { execFileSync } from 'node:child_process';
@@ -199,6 +199,130 @@ export function checkWorkflow(text, file, { isAction = false } = {}) {
 }
 
 // ---------------------------------------------------------------------------------------------------------
+// SR-36: an artifact from another run is trusted only if this repository started that run (ADR-024)
+
+/** Lines without comments, so that a rule can't be satisfied by writing about it. */
+function yamlCode(text) {
+  return text
+    .split(/\r?\n/)
+    .filter((line) => !/^\s*(#|\/\/)/.test(line))
+    .map(stripTomlComment);
+}
+
+/** List items with everything nested in them: enough to keep one step's "uses" and "with" together. */
+function listItems(lines) {
+  const items = [];
+  let open = [];
+  for (const line of lines) {
+    if (!line.trim()) continue;
+    const indent = line.length - line.trimStart().length;
+    open = open.filter((item) => indent > item.indent);
+    for (const item of open) item.lines.push(line);
+    if (/^\s*-(\s|$)/.test(line)) {
+      const item = { indent, lines: [line] };
+      items.push(item);
+      open.push(item);
+    }
+  }
+  return items.map((item) => item.lines.join('\n'));
+}
+
+const EVENT_FILTER = /\bevent\s*===?\s*["'](schedule|workflow_dispatch)["']/;
+const EVENT_PULL_REQUEST = /\bevent\s*===?\s*["']pull_request/;
+const HEAD_REPOSITORY_FILTER =
+  /head_repository\??\.full_name\s*===?\s*(env\.GITHUB_REPOSITORY\b|process\.env\.GITHUB_REPOSITORY\b|(\$\{\{\s*)?github\.repository\b)/;
+
+function downloadsFromAnotherRun(lines) {
+  const code = lines.join('\n');
+  if (/\bgh\s+run\s+download\b/.test(code) || /\bartifacts\/[^\s"']+\/zip\b/.test(code)) return true;
+  if (/\buses\s*:\s*["']?[\w.-]+\/action-download-artifact@/.test(code)) return true;
+  return listItems(lines).some(
+    (step) => /\bdownload-artifact@/.test(step) && /(^|[\s{,])run-id\s*:/.test(step),
+  );
+}
+
+export function checkArtifactDownloads(text, file) {
+  const lines = yamlCode(text);
+  if (!downloadsFromAnotherRun(lines)) return [];
+  const code = lines.join('\n');
+  const errors = [];
+  if (!EVENT_FILTER.test(code) || EVENT_PULL_REQUEST.test(code)) {
+    errors.push(
+      `SR-36: ${file} downloads another run's artifact without requiring a schedule or workflow_dispatch event.`,
+    );
+  }
+  if (!HEAD_REPOSITORY_FILTER.test(code)) {
+    errors.push(
+      `SR-36: ${file} downloads another run's artifact without requiring head_repository.full_name to be this repository.`,
+    );
+  }
+  return errors;
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// SR-37: a job that can write the repository must not leave its token in .git/config (ADR-024)
+
+/** The top-level lines and each job's lines, by indentation. */
+function workflowParts(lines) {
+  const jobs = [];
+  const top = [];
+  let inJobs = false;
+  let jobIndent = 0;
+  for (const line of lines) {
+    if (!line.trim()) continue;
+    const indent = line.length - line.trimStart().length;
+    if (indent === 0) {
+      inJobs = /^jobs\s*:/.test(line);
+      jobIndent = 0;
+    }
+    if (!inJobs || indent === 0) {
+      top.push(line);
+      continue;
+    }
+    jobIndent ||= indent;
+    if (indent === jobIndent) jobs.push({ name: line.trim().replace(/:.*$/, ''), lines: [] });
+    jobs.at(-1)?.lines.push(line);
+  }
+  return { top, jobs };
+}
+
+/** What the "permissions:" key among these lines grants: undefined when there is no such key. */
+function permissionsOf(lines, indent) {
+  const at = lines.findIndex((line) => new RegExp(`^ {${indent}}permissions\\s*:`).test(line));
+  if (at === -1) return undefined;
+  const block = [lines[at]];
+  for (const line of lines.slice(at + 1)) {
+    if (line.length - line.trimStart().length <= indent) break;
+    block.push(line);
+  }
+  return block.join('\n');
+}
+
+const CONTENTS_WRITE = /\bcontents\s*:\s*["']?write\b|\bwrite-all\b/;
+
+export function checkWriteCheckouts(text, file) {
+  const errors = [];
+  const { top, jobs } = workflowParts(yamlCode(text));
+  const inherited = permissionsOf(top, 0) ?? '';
+  for (const job of jobs) {
+    const body = job.lines.slice(1);
+    const indent = body[0] ? body[0].length - body[0].trimStart().length : 0;
+    if (!CONTENTS_WRITE.test(permissionsOf(body, indent) ?? inherited)) continue;
+    for (const step of listItems(body)) {
+      if (
+        /\buses\s*:\s*["']?actions\/checkout@/.test(step) &&
+        !/\bpersist-credentials\s*:\s*false\b/.test(step)
+      ) {
+        errors.push(
+          `SR-37: ${file} job "${job.name}" has contents: write, so its checkout must set "persist-credentials: false".`,
+        );
+      }
+    }
+  }
+  return errors;
+}
+
+// ---------------------------------------------------------------------------------------------------------
 // SR-23 and SR-24: the published CLI package
 
 const LIFECYCLE_SCRIPTS = [
@@ -269,11 +393,31 @@ export function splitSkill(text) {
   return { frontmatter: match[1].split(/\r?\n/), body: match[2].replaceAll('\r\n', '\n') };
 }
 
+/** Where the skills install the CLI: a folder of the user, outside any project. */
+const SKILL_PREFIX = '$HOME/.keeprate/npx';
+
+/**
+ * The commands of both skills (ADR-024). The current repository must not choose what runs, so there is no npx:
+ * npm only installs, with an explicit prefix and registry, and the user's node runs the file by full path.
+ * The npm_config_prefix variable is for npm's shell wrapper on Windows, which reads the repository's .npmrc.
+ */
+export function skillCommands(version) {
+  const cli = `node "${SKILL_PREFIX}/node_modules/${NPM_PACKAGE}/dist/keeprate.mjs"`;
+  return {
+    install:
+      `npm_config_prefix="${SKILL_PREFIX}" npm install --prefix="${SKILL_PREFIX}" ` +
+      '--registry=https://registry.npmjs.org/ --ignore-scripts --no-audit --no-fund ' +
+      `${NPM_PACKAGE}@${version}`,
+    report: `${cli} --json`,
+    dryRun: `${cli} share --dry-run --json`,
+    /** Followed by the hash. Never pre-approved. */
+    confirm: `${cli} share --confirm`,
+  };
+}
+
 export function allowedRules(version) {
-  return [
-    `Bash(npx -y ${NPM_PACKAGE}@${version} --json)`,
-    `Bash(npx -y ${NPM_PACKAGE}@${version} share --dry-run --json)`,
-  ];
+  const { install, report, dryRun } = skillCommands(version);
+  return [install, report, dryRun].map((command) => `Bash(${command})`);
 }
 
 export function checkSkill(text, { version, name, file }) {
@@ -292,15 +436,29 @@ export function checkSkill(text, { version, name, file }) {
   } else {
     const [line] = lines;
     if (line.includes('*')) errors.push(`SR-32: ${file} has a wildcard in allowed-tools.`);
-    const expected = allowedRules(version);
-    if (line !== expected.join(' ') && line !== [...expected].reverse().join(' ')) {
-      errors.push(`SR-32: ${file} allowed-tools must be exactly: ${expected.join(' ')}`);
+    for (const [rule] of line.matchAll(/Bash\([^()]*\)/g)) {
+      if (/\bshare\b/.test(rule) && !/\sshare --dry-run\b/.test(rule)) {
+        errors.push(`SR-32: ${file} pre-approves share without --dry-run.`);
+      }
+    }
+    const expected = allowedRules(version).join(' ');
+    if (line !== expected) errors.push(`SR-32: ${file} allowed-tools must be exactly: ${expected}`);
+  }
+  // A rule only matches when the body tells Claude to run exactly that command.
+  for (const command of Object.values(skillCommands(version))) {
+    if (!skill.body.includes(command))
+      errors.push(`SR-32: ${file} body does not have the command: ${command}`);
+  }
+  for (const [, pkg, pinned] of skill.body.matchAll(/(?<![\w.-])(keeprate[\w.-]*)@([^\s`"']+)/g)) {
+    if (pkg !== NPM_PACKAGE || pinned !== version) {
+      errors.push(`SR-32: ${file} body names ${pkg}@${pinned}; expected ${NPM_PACKAGE}@${version}.`);
     }
   }
-  for (const [, pkg, pinned] of skill.body.matchAll(/npx\s+(?:-y\s+)?([a-z][\w.-]*)@(\S+?)(?=[\s`]|$)/gm)) {
-    if (pkg !== NPM_PACKAGE || pinned !== version) {
-      errors.push(`SR-32: ${file} body runs ${pkg}@${pinned}; expected ${NPM_PACKAGE}@${version}.`);
-    }
+  // A command position only: the install folder itself is called ".keeprate/npx".
+  if (/(?<![\w./-])(npx|bunx|npm exec|pnpm dlx|yarn dlx)\s[^\n`]*keeprate/.test(skill.body)) {
+    errors.push(
+      `SR-32: ${file} body runs the CLI through a package runner, which lets a repository choose the code.`,
+    );
   }
   if (/\s--yes\b/.test(skill.body)) errors.push(`SR-32: ${file} mentions a --yes flag.`);
   return errors;
@@ -339,7 +497,7 @@ export function runChecks({ root, env = process.env, now = Date.now() }) {
   const required = (flag) => env[flag] === '1' || env[flag] === 'true';
   const absent = (flag, message) => (required(flag) ? errors : warnings).push(message);
 
-  // SR-21, SR-22, SR-25
+  // SR-21, SR-22, SR-25, SR-36, SR-37
   const isYaml = (name) => /\.ya?ml$/.test(name);
   const workflows = listFiles(at('.github', 'workflows'), isYaml);
   if (workflows.length === 0) errors.push('SR-21: no workflow files found in .github/workflows.');
@@ -347,7 +505,10 @@ export function runChecks({ root, env = process.env, now = Date.now() }) {
   for (const file of [...workflows, ...actions]) {
     const relative = path.relative(root, file).replaceAll('\\', '/');
     const isAction = actions.includes(file);
-    errors.push(...checkWorkflow(readFileSync(file, 'utf8'), relative, { isAction }));
+    const text = readFileSync(file, 'utf8');
+    errors.push(...checkWorkflow(text, relative, { isAction }));
+    errors.push(...checkArtifactDownloads(text, relative));
+    if (!isAction) errors.push(...checkWriteCheckouts(text, relative));
   }
 
   // SR-20, SR-33
@@ -444,9 +605,27 @@ observability = { enabled = true, logs = { invocation_logs = false } }
 `;
   const workflow = (uses, extra = '') =>
     `on: push\npermissions:\n  contents: read\njobs:\n  a:\n    steps:\n      - uses: ${uses}\n${extra}`;
+  const commands = skillCommands('1.0.0');
+  const skillBody = Object.values(commands).join('\n');
   const skill = (version, rules = allowedRules(version).join(' '), flag = 'true') =>
-    `---\nname: check\ndisable-model-invocation: ${flag}\nallowed-tools: ${rules}\n---\nRun \`npx -y ${NPM_PACKAGE}@${version} --json\`.\n`;
+    `---\nname: check\ndisable-model-invocation: ${flag}\nallowed-tools: ${rules}\n---\n${Object.values(skillCommands(version)).join('\n')}\n`;
+  const withBody = (body) =>
+    `---\nname: check\ndisable-model-invocation: true\nallowed-tools: ${allowedRules('1.0.0').join(' ')}\n---\n${body}\n`;
+  const extraRule = (command) => skill('1.0.0', `${allowedRules('1.0.0').join(' ')} Bash(${command})`);
   const skillOptions = { version: '1.0.0', name: 'check', file: 'SKILL.md' };
+
+  const download = 'gh run download "$id" --name catalog';
+  const jsFilter =
+    'runs.find((r) => (r.event === "schedule" || r.event === "workflow_dispatch") &&\n' +
+    '  r.head_repository?.full_name === process.env.GITHUB_REPOSITORY);';
+  const jqFilter = 'select((.event == "schedule") and .head_repository.full_name == env.GITHUB_REPOSITORY)';
+  const action = (...parts) => `runs:\n  steps:\n    - run: |\n        ${parts.join('\n        ')}\n`;
+  const downloadStep = (withRunId) =>
+    `steps:\n  - uses: actions/download-artifact@${sha} # v8.0.0\n    with:\n      name: catalog\n${withRunId ? '      run-id: 1\n' : ''}  - run: echo\n`;
+  const writeJob = (withLines, permissions = 'contents: write') =>
+    `on: push\npermissions:\n  contents: read\njobs:\n  export:\n    permissions:\n      ${permissions}\n    steps:\n` +
+    `      - uses: actions/checkout@${sha} # v7.0.0\n${withLines}      - run: git push\n`;
+  const noPersist = '        with:\n          persist-credentials: false\n';
   const pack = (paths, unpackedSize = 1000) => ({ files: paths.map((p) => ({ path: p })), unpackedSize });
   const now = Date.parse('2026-12-24T00:00:00Z');
   const fakeBase64 = 'Zm9vYmFyMTIzNDU2Nzg5MGFiY2RlZmdoaWprbG1ub3A';
@@ -486,16 +665,105 @@ observability = { enabled = true, logs = { invocation_logs = false } }
     ['SR-26 no contact', checkSecurityTxt('Expires: 2027-12-01T00:00:00Z', now), true],
     ['SR-32 clean', checkSkill(skill('1.0.0'), skillOptions), false],
     ['SR-32 wildcard', checkSkill(skill('1.0.0', `Bash(npx -y ${NPM_PACKAGE}@1.0.0 *)`), skillOptions), true],
+    ['SR-32 extra wildcard', checkSkill(extraRule('node *'), skillOptions), true],
     [
       'SR-32 share allowed',
-      checkSkill(skill('1.0.0', `${allowedRules('1.0.0').join(' ')} Bash(npx -y x share)`), skillOptions),
+      checkSkill(extraRule(`${commands.confirm} 0123456789abcdef`), skillOptions),
       true,
     ],
+    ['SR-32 bare share allowed', checkSkill(extraRule('npx -y x share'), skillOptions), true],
+    [
+      'SR-32 npx form',
+      checkSkill(
+        skill(
+          '1.0.0',
+          `Bash(npx -y ${NPM_PACKAGE}@1.0.0 --json) Bash(npx -y ${NPM_PACKAGE}@1.0.0 share --dry-run --json)`,
+        ),
+        skillOptions,
+      ),
+      true,
+    ],
+    [
+      'SR-32 no explicit registry',
+      checkSkill(skill('1.0.0').replaceAll(' --registry=https://registry.npmjs.org/', ''), skillOptions),
+      true,
+    ],
+    [
+      'SR-32 no prefix',
+      checkSkill(skill('1.0.0').replaceAll(' --prefix="$HOME/.keeprate/npx"', ''), skillOptions),
+      true,
+    ],
+    [
+      'SR-32 no prefix variable',
+      checkSkill(skill('1.0.0').replaceAll('npm_config_prefix="$HOME/.keeprate/npx" ', ''), skillOptions),
+      true,
+    ],
+    ['SR-32 body lacks a command', checkSkill(withBody(commands.install), skillOptions), true],
+    [
+      'SR-32 body runs npx',
+      checkSkill(withBody(`${skillBody}\nnpx ${NPM_PACKAGE} --json`), skillOptions),
+      true,
+    ],
+    ['SR-32 body other pin', checkSkill(withBody(`${skillBody}\n${NPM_PACKAGE}@latest`), skillOptions), true],
     ['SR-32 wrong version', checkSkill(skill('1.0.1'), skillOptions), true],
     ['SR-32 model invocation', checkSkill(skill('1.0.0', undefined, 'false'), skillOptions), true],
     [
       'SR-32 squattable name',
       checkSkill(skill('1.0.0').replaceAll(NPM_PACKAGE, 'keeprate'), skillOptions),
+      true,
+    ],
+    ['SR-36 filtered in JavaScript', checkArtifactDownloads(action(jsFilter, download), 'a.yml'), false],
+    ['SR-36 filtered in jq', checkArtifactDownloads(action(jqFilter, download), 'a.yml'), false],
+    ['SR-36 same-run download', checkArtifactDownloads(downloadStep(false), 'w.yml'), false],
+    ['SR-36 no filter', checkArtifactDownloads(action('gh run list --branch main', download), 'a.yml'), true],
+    [
+      'SR-36 filter only in comments',
+      checkArtifactDownloads(action(`# ${jqFilter}`, download), 'a.yml'),
+      true,
+    ],
+    [
+      'SR-36 event only',
+      checkArtifactDownloads(action('select(.event == "schedule")', download), 'a.yml'),
+      true,
+    ],
+    [
+      'SR-36 repository only',
+      checkArtifactDownloads(
+        action('select(.head_repository.full_name == env.GITHUB_REPOSITORY)', download),
+        'a.yml',
+      ),
+      true,
+    ],
+    [
+      'SR-36 pull_request accepted',
+      checkArtifactDownloads(action(jqFilter, 'select(.event == "pull_request")', download), 'a.yml'),
+      true,
+    ],
+    ['SR-36 run-id download', checkArtifactDownloads(downloadStep(true), 'w.yml'), true],
+    [
+      'SR-36 artifact zip',
+      checkArtifactDownloads(action('gh api repos/a/b/actions/artifacts/$id/zip > a.zip'), 'a.yml'),
+      true,
+    ],
+    ['SR-37 not persisted', checkWriteCheckouts(writeJob(noPersist), 'w.yml'), false],
+    ['SR-37 read-only job', checkWriteCheckouts(writeJob('', 'contents: read'), 'w.yml'), false],
+    ['SR-37 persisted by default', checkWriteCheckouts(writeJob(''), 'w.yml'), true],
+    [
+      'SR-37 persisted explicitly',
+      checkWriteCheckouts(writeJob(noPersist.replace('false', 'true')), 'w.yml'),
+      true,
+    ],
+    [
+      'SR-37 only a comment',
+      checkWriteCheckouts(writeJob('        # persist-credentials: false\n'), 'w.yml'),
+      true,
+    ],
+    [
+      'SR-37 top-level write',
+      checkWriteCheckouts(
+        `permissions:\n  contents: write\njobs:\n  a:\n    steps:\n      - uses: actions/checkout@${sha} # v7.0.0\n`,
+        'w.yml',
+      ),
       true,
     ],
     ['SR-33 both envs', checkInvocationLogs(goodToml).errors, false],

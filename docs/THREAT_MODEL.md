@@ -113,7 +113,7 @@ flowchart LR
 | ID | Threat | Controls | Residual risk |
 |---|---|---|---|
 | E1 | Abuse of an admin endpoint | The API has none. Admin actions are local scripts using scoped tokens | — |
-| E2 | A workflow token is used beyond its job | `contents: read` by default; write scopes only on the job that needs them | `weekly-export` can write repository contents; branch rulesets limit where |
+| E2 | A workflow token is used beyond its job | `contents: read` by default; write scopes only on the job that needs them; no token in `.git/config` of a writing job (SR-37) | `weekly-export` can write repository contents; branch rulesets limit where |
 | E3 | `keeprate --open` is turned into command execution | URL allowlist check and argv spawn, never a shell (SR-34) | — |
 
 ### Injection
@@ -131,6 +131,8 @@ flowchart LR
 |---|---|---|
 | C1 | Compromised development dependency | Lockfile, exact versions, Dependabot with a cooldown, OSV-Scanner, signature audit (SR-30); the CLI ships none (SR-23) |
 | C2 | Compromised GitHub Action | Pinned by commit SHA (SR-21) |
+| C3 | A fork's pull request uploads its own `catalog` artifact for the next signed publish | Only a scheduled or manual run of this repository on `main` is taken (SR-36); the sanity gates run again on its files; approval for all outside contributors' runs (ADR-024) |
+| C4 | The project a user is in decides what the skill's pre-approved commands run | No `npx`: npm installs into a fixed folder with an explicit registry and no scripts, `node` runs the file by full path (SR-32, ADR-024). Commands a user types are not covered |
 
 ## Requirements and where they are tested
 
@@ -169,7 +171,9 @@ All entries are **planned** until the lead updates `docs/SECURITY_AUDIT.md`.
 | SR-29 | Rate-limit keys are HMACs | `apps/api/test` |
 | SR-30 | No High or Critical scan findings at release | `ci.yml` OSV, `codeql.yml`, gates in `release-cli.yml` |
 | SR-31 | No Worker files in the Pages upload | jobs `check-dist` (CI and publish) |
-| SR-32 | Skills pre-approve only two read-only commands | `scripts/sr-checks.mjs` |
+| SR-32 | Skills pre-approve only the pinned install and two read-only commands | `scripts/sr-checks.mjs` |
 | SR-33 | Invocation logs off; staging noindex and API origin | `scripts/sr-checks.mjs`, `ci.yml` web job |
 | SR-34 | `--open` validates and never uses a shell | `packages/cli/test` |
 | SR-35 | `forget` removes the identity only after the server confirms | `packages/cli/test` |
+| SR-36 | Cross-run artifact downloads filter event and head repository | `scripts/sr-checks.mjs`, `jobs/test` |
+| SR-37 | Jobs with `contents: write` do not persist credentials | `scripts/sr-checks.mjs` |

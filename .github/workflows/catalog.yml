@@ -14,9 +14,11 @@ concurrency:
 
 jobs:
   crawl:
+    # Never on a pull request: publish trusts the artifact of this workflow (ADR-024).
     if: >-
       github.ref == 'refs/heads/main' &&
-      (github.event_name == 'workflow_dispatch' || vars.SCHEDULES_ENABLED == 'true')
+      (github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'schedule' && vars.SCHEDULES_ENABLED == 'true'))
     environment: data-publish
     runs-on: ubuntu-latest
     timeout-minutes: 120
@@ -40,11 +42,20 @@ jobs:
           KR_ENV: production
         run: pnpm --filter @keeprate/jobs run catalog
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: >-
+          github.ref == 'refs/heads/main' &&
+          (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
         with:
           name: catalog
           path: jobs/out/catalog/
           if-no-files-found: error
           retention-days: 14
+      # Canonical skill changes (crawl-report.json) become an ops issue.
+      - name: Report what the owner should look at
+        continue-on-error: true
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: pnpm --filter @keeprate/jobs run surface
       - uses: ./.github/actions/ops-issue
         if: failure()
         with:

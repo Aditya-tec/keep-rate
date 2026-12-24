@@ -32,6 +32,7 @@ Fixed by the lead agent so parallel workers agree. Change only with a note in th
 |---|---|---|
 | `catalog` | `CATALOG_GITHUB_TOKEN` | `jobs/out/catalog/{catalog.json,catalog-ids.bloom,catalog-details.json,crawl-report.json}` |
 | `catalog:fetch-live` | `KR_ENV` | same dir, from the live signed site data (verified) |
+| `catalog:verify-artifact` | `KR_ENV` | `jobs/out/artifact-check.json`; exit≠0: the downloaded catalog must not be used (ADR-024) |
 | `aggregate` | `CF_ACCOUNT_ID`, `CF_D1_DATABASE_ID`, `CF_TOKEN_D1_JOBS` (or `--fixture` for synthetic data) | `jobs/out/aggregate.json` |
 | `sitedata` | `KR_ENV` | `apps/web/public/data/v1/**` (except manifest), `apps/web/public/badge/*.svg`, `apps/web/public/shields/*.json`, `apps/web/src/generated/*.json` |
 | `og` | — | `apps/web/public/og/**.png` (skip unchanged by hash) |
@@ -42,6 +43,7 @@ Fixed by the lead agent so parallel workers agree. Change only with a note in th
 | `budget-guard` | `CF_ACCOUNT_ID`, `CF_TOKEN_PAGES` | writes `proceed=true|false` to `$GITHUB_OUTPUT` |
 | `retention` | D1 env as `aggregate` | prints deleted count |
 | `monitor` | `KR_ENV`, `GITHUB_TOKEN`, `GITHUB_REPOSITORY`, optional `CF_TOKEN_ANALYTICS` | opens/updates/closes `ops` issues |
+| `surface` | `GITHUB_TOKEN`, `GITHUB_REPOSITORY` | `jobs/out/operator-review.json` (counts only, the sole uploaded file); opens/updates `ops` issues for canonical changes and publish warnings |
 | `weekly-export` | D1 env | `data/aggregates/<ISO-week>.csv`, `data/moderation-log.md` |
 | `keys:generate` | — | `~/keeprate-secrets/` (0700) + prints public JSON |
 | `admin:moderate`, `admin:pause` | local owner only | see spec 8.6 |
@@ -59,7 +61,7 @@ Fixed by the lead agent so parallel workers agree. Change only with a note in th
 Worker agents do NOT run `git commit`; the lead commits after each wave.
 
 ## Names (ADR-015/016, verified 2026-12-24)
-- npm package: **`keeprate-cli`** (`keeprate` on npm belongs to an unrelated publisher). Binary name stays `keeprate`. User-facing command: `npx keeprate-cli`. Skill pins: `npx -y keeprate-cli@X.Y.Z --json`.
+- npm package: **`keeprate-cli`** (`keeprate` on npm belongs to an unrelated publisher). Binary name stays `keeprate`. User-facing command: `npx keeprate-cli`. Skills never use `npx`: they install the pinned `keeprate-cli@X.Y.Z` into `$HOME/.keeprate/npx` and run it with `node` (ADR-024; exact strings in `skillCommands`, `scripts/sr-checks.mjs`).
 - Site: **`https://keeprate-app.pages.dev`** (`keeprate.pages.dev` is an unrelated site). Always read from `config/origins.json`; never hardcode.
 - Pages project name: `keeprate-app`.
 

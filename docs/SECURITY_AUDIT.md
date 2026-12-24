@@ -94,10 +94,12 @@ Every High or Critical finding is fixed and gets a regression test.
 | SR-29 | Rate-limit keys are HMACs | pass | `apps/api/test/privacy.test.ts` |
 | SR-30 | No High or Critical dependency or CodeQL findings | pending | OSV is clean (`ci.yml` `osv`); CodeQL needs the next analysis on `main` (gate in `release-cli.yml`) |
 | SR-31 | No _worker.js, functions/ or _routes.json in the upload | pass | `jobs/test/b-publish.test.ts`, `apps/web/test/dist.test.ts`, `check-dist` in CI and publish |
-| SR-32 | Skills pre-approve only the two read-only commands | pass | `scripts/sr-checks.mjs` |
+| SR-32 | Skills pre-approve only the pinned install and the two read-only commands, in a form the current repository cannot redirect | pass | `scripts/sr-checks.mjs`; hostile-repository tests on Windows and Linux (ADR-024) |
 | SR-33 | Invocation logs off; staging API origin and noindex | pass | `scripts/sr-checks.mjs`, staging headers step in `ci.yml` `web`; the live staging headers and dashboard log setting are pending-staging |
 | SR-34 | --open validates the URL and never invokes a shell | pass | `packages/cli/test/open.test.ts` |
 | SR-35 | forget deletes the identity only after server confirmation | pass | `packages/cli/test/identity.test.ts` |
+| SR-36 | Another run's artifact is used only if this repository started the run | pass | `scripts/sr-checks.mjs`, `jobs/test/a-artifact.test.ts`; a real fork pull request is pending (ADR-024) |
+| SR-37 | A job with `contents: write` keeps no token in `.git/config` | pass | `scripts/sr-checks.mjs` |
 
 Not an SR but still open (spec 14 acceptance): Worker CPU p99 under 5 ms and the end-to-end
 `share` / `whoami` / `forget` run are pending-staging. The threats each requirement answers are in

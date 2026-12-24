@@ -94,8 +94,12 @@ npx skills add Aditya-tec/keep-rate --skill keeprate
 then `/keeprate`.
 
 The skill sets `disable-model-invocation: true`, so its description stays out of Claude's context: it costs no
-listing tokens and runs only when you ask. It pins an exact CLI version and is never allowed to share without
-your confirmation.
+listing tokens and runs only when you ask.
+
+It is pre-approved for exactly three commands: installing one pinned CLI version with npm into `~/.keeprate/npx`
+(from `registry.npmjs.org`, no install scripts), printing the report, and previewing a share. It does not use
+`npx`, so files in the project you are working in cannot choose what runs. It is never allowed to share without
+your confirmation and a permission prompt. Delete `~/.keeprate` to remove the installed copy.
 
 ## Add the badge to your skill
 

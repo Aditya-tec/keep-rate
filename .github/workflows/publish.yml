@@ -74,6 +74,22 @@ jobs:
           branch: main
           cf-account-id: ${{ vars.CF_ACCOUNT_ID }}
           cf-token-pages: ${{ secrets.CF_TOKEN_PAGES }}
+      - name: Report what the owner should look at
+        if: ${{ !cancelled() && steps.guard.outputs.proceed == 'true' }}
+        continue-on-error: true
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: pnpm --filter @keeprate/jobs run surface
+      # The counts written by the step above, nothing else: artifacts of a public repository are public (ADR-024).
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() && steps.guard.outputs.proceed == 'true' }}
+        continue-on-error: true
+        with:
+          name: operator-review
+          path: jobs/out/operator-review.json
+          if-no-files-found: ignore
+          overwrite: true
+          retention-days: 14
       - uses: ./.github/actions/ops-issue
         if: failure()
         with:
@@ -146,6 +162,22 @@ jobs:
           branch: main
           cf-account-id: ${{ vars.CF_ACCOUNT_ID }}
           cf-token-pages: ${{ secrets.CF_TOKEN_PAGES }}
+      - name: Report what the owner should look at
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: pnpm --filter @keeprate/jobs run surface
+      # The counts written by the step above, nothing else: artifacts of a public repository are public (ADR-024).
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        with:
+          name: operator-review
+          path: jobs/out/operator-review.json
+          if-no-files-found: ignore
+          overwrite: true
+          retention-days: 14
       - uses: ./.github/actions/ops-issue
         if: failure()
         with:
@@ -155,7 +187,10 @@ jobs:
 
   # Manual staging deploy, then end-to-end tests against the real Cloudflare edge.
   staging-deploy:
-    if: github.event_name == 'workflow_dispatch' && inputs.target == 'staging'
+    # From main only: this job holds staging secrets, one of them a Pages token (ADR-024).
+    if: >-
+      github.event_name == 'workflow_dispatch' && inputs.target == 'staging' &&
+      github.ref == 'refs/heads/main'
     environment: staging
     runs-on: ubuntu-latest
     timeout-minutes: 40
@@ -209,8 +244,13 @@ jobs:
     permissions:
       contents: write
     steps:
+      # The write token stays out of .git/config and reaches git only in the push step (SR-37).
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: ./.github/actions/setup
+        with:
+          ignore-scripts: 'true'
       - name: Check out the data branch
         run: |
           set -euo pipefail
@@ -222,7 +262,8 @@ jobs:
           else
             git worktree add --orphan -b data "$RUNNER_TEMP/data-branch"
           fi
-      - name: Export this ISO week once and push it
+      - name: Export this ISO week once and commit it
+        id: export
         env:
           CF_ACCOUNT_ID: ${{ vars.CF_ACCOUNT_ID }}
           CF_D1_DATABASE_ID: ${{ vars.CF_D1_DATABASE_ID }}
@@ -243,4 +284,15 @@ jobs:
           git add data
           if git diff --cached --quiet; then exit 0; fi
           git commit -m "chore(data): aggregates for $week"
-          git push origin data
+          echo "committed=true" >> "$GITHUB_OUTPUT"
+      - name: Push the data branch
+        if: steps.export.outputs.committed == 'true'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          # For this one command, and through the environment: not in argv, not in any config file.
+          GIT_CONFIG_COUNT=1 \
+          GIT_CONFIG_KEY_0="http.$GITHUB_SERVER_URL/.extraheader" \
+          GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 -w0)" \
+          git -C "$RUNNER_TEMP/data-branch" -c core.hooksPath=/dev/null push origin data

@@ -41,6 +41,10 @@ const inventory = [
     (<code>npm install -g keeprate-cli</code>) and run <code>keeprate</code>, or use a copy Deno has cached
     (<code>--cached-only</code>, no <code>--allow-net</code>).
   </p>
+  <p>
+    The Claude Code skill does not use <code>npx</code>: it has npm install the pinned version into
+    <code>~/.keeprate/npx</code>, which contacts the npm registry, and runs that copy with <code>node</code>.
+  </p>
 
   <h2>What the CLI reads</h2>
   <p>Read only. Nothing under <code>~/.claude</code> or in your projects is ever changed.</p>

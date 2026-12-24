@@ -32,8 +32,10 @@ H-01, H-02, H-03, replace `CF_SUBDOMAIN`, H-04, H-05, H-06, H-07, H-08, then [Fi
 - [ ] **Settings → Actions → General:**
       workflow permissions **Read repository contents and packages permissions**;
       untick **Allow GitHub Actions to create and approve pull requests**;
-      require approval for **all external contributors** on fork pull requests;
       tick **Require actions to be pinned to a full-length commit SHA**.
+- [ ] **Settings → Actions → General → Approval for running fork pull request workflows:** choose
+      **Require approval for all external contributors**. A fork's pull request can change the workflows it runs;
+      do this before the first deploy (ADR-024).
 - [ ] After CI has run once (so the check names exist): **Settings → Rules → Rulesets → New branch ruleset**,
       name `main`, target the default branch, enforcement **Active**, empty bypass list, with:
       restrict deletions; block force pushes; require linear history; require a pull request with
@@ -57,7 +59,10 @@ H-01, H-02, H-03, replace `CF_SUBDOMAIN`, H-04, H-05, H-06, H-07, H-08, then [Fi
 | `monitor` | none | branch `main` | `CF_TOKEN_ANALYTICS` | none |
 | `npm-release` | Aditya | tags `cli-v*.*.*` | none, ever | none |
 
-To run a manual staging publish from another branch, add that branch to `staging` first.
+- [ ] Check every environment under **Deployment branches and tags**: `staging`, `production`, `data-publish`
+      and `monitor` allow only `main`; `npm-release` allows only tags `cli-v*.*.*`. Do not add other branches:
+      any workflow on an allowed branch can read the environment's secrets, and `publish.yml` refuses a manual
+      staging deploy from any other branch (ADR-024).
 
 Repository variables (**Settings → Secrets and variables → Actions → Variables**): `CF_ACCOUNT_ID` (after
 H-03) and `SCHEDULES_ENABLED` (leave unset until [First deploy](#first-deploy) says otherwise).
@@ -198,8 +203,10 @@ From `docs/RECON.md` and the spec. Record each result in RECON.md.
 - [ ] `keeprate --open` opens the browser on Windows 11 (`rundll32.exe url.dll,FileProtocolHandler`).
 - [ ] Compare our token estimate with `/skill-doctor` or `/context`, and the 1% listing budget.
 - [ ] In Claude Code (2.1.239 or newer for the relative plugin source): install the plugin, run
-      `/keeprate:check`, and confirm that `share --confirm` **still asks for permission** and nothing is shared
-      without your yes. (`claude plugin validate .` passed on 2.1.220.)
+      `/keeprate:check` once `keeprate-cli` is published, and confirm that the install and report run without a
+      prompt, that `share --confirm` **still asks for permission** and nothing is shared without your yes. Do it
+      on macOS too if you can. (`claude plugin validate .` passed on 2.1.220, and a headless run there with a
+      stub CLI matched the three rules and refused `share --confirm`; ADR-024.)
 - [ ] How Claude Code names claude.ai synced skills.
 - [ ] Deno permission flags in the README (P1).
 

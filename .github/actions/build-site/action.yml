@@ -26,21 +26,45 @@ inputs:
 runs:
   using: composite
   steps:
-    - name: Get the catalog (newest successful crawl, else the live signed one)
+    - name: Get the catalog (newest trusted crawl, else the live signed one)
       shell: bash
       env:
         GH_TOKEN: ${{ inputs.github-token }}
         KR_ENV: ${{ inputs.kr-env }}
       run: |
         set -euo pipefail
-        run_id=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow catalog.yml --branch main --status success \
-          --limit 1 --json databaseId --jq '.[0].databaseId // empty')
-        if [ -n "$run_id" ] && gh run download "$run_id" --repo "$GITHUB_REPOSITORY" --name catalog --dir jobs/out/catalog; then
-          echo "Using the catalog artifact from run $run_id"
-        else
-          echo "::warning::No catalog artifact available; downloading and re-verifying the live signed catalog"
+        live_catalog() {
           rm -rf jobs/out/catalog
           pnpm --filter @keeprate/jobs run catalog:fetch-live
+        }
+
+        # Anyone can fork, call their branch "main" and, in a pull request, upload an artifact named "catalog".
+        # A run is trusted only when this repository itself started it on its own main (SR-36, ADR-024).
+        runs="repos/$GITHUB_REPOSITORY/actions/workflows/catalog.yml/runs?branch=main&status=success&per_page=20"
+        run_id=$(gh api "$runs" | node -e '
+          const { workflow_runs: runs } = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
+          const run = runs.find(
+            (r) =>
+              (r.event === "schedule" || r.event === "workflow_dispatch") &&
+              r.head_repository?.full_name === process.env.GITHUB_REPOSITORY &&
+              r.head_branch === "main" &&
+              r.conclusion === "success",
+          );
+          if (run) console.log(run.id);
+        ') || run_id=''
+
+        rm -rf jobs/out/catalog jobs/out/artifact-check.json
+        if [ -z "$run_id" ]; then
+          echo "::warning::No trusted catalog run found; downloading and re-verifying the live signed catalog"
+          live_catalog
+        elif ! gh run download "$run_id" --repo "$GITHUB_REPOSITORY" --name catalog --dir jobs/out/catalog; then
+          echo "::warning::Run $run_id has no catalog artifact; downloading and re-verifying the live signed catalog"
+          live_catalog
+        elif ! pnpm --filter @keeprate/jobs run catalog:verify-artifact; then
+          echo "::warning::The catalog artifact of run $run_id is not used; downloading the live signed catalog"
+          live_catalog
+        else
+          echo "Using the catalog artifact from run $run_id"
         fi
 
     - name: Aggregate
