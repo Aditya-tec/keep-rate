@@ -54,6 +54,7 @@ export const SCENARIO_NAMES = [
   'managed-skills',
   'skillusage-fallbacks',
   'marketplace-clones-not-installed',
+  'disabled-plugin',
   'demo',
 ] as const;
 
@@ -948,6 +949,27 @@ const PRESETS: Record<ScenarioName, () => ScenarioSpec> = {
     ],
     skillUsage: { 'grill-me': usage(2, 3), 'paperwork:sheet-shaper': usage(4, 5) },
     sessions: [session([prompt(14), toolUse('paperwork:sheet-shaper', 5)])],
+  }),
+
+  'disabled-plugin': () => ({
+    description: 'enabledPlugins switches one installed plugin off; local settings re-enable another.',
+    skills: skills('grill-me', 'sql-sensei'),
+    plugins: [
+      plugin('paperwork', 'kettle-market', ['pdf-wizard', 'sheet-shaper']),
+      plugin('db-tools', 'kettle-market', ['migration-marshal']),
+      plugin('atelier', 'lantern-plugins', ['palette-pilot']),
+    ],
+    enabledPlugins: {
+      user: {
+        'paperwork@kettle-market': true,
+        'db-tools@kettle-market': false,
+        'atelier@lantern-plugins': false,
+        'never-installed@kettle-market': false,
+      },
+      local: { 'atelier@lantern-plugins': true },
+    },
+    skillUsage: { 'paperwork:pdf-wizard': usage(3, 4), 'db-tools:migration-marshal': usage(5, 2) },
+    sessions: [session([toolUse('grill-me', 3), toolUse('db-tools:migration-marshal', 6), prompt(12)])],
   }),
 
   demo: () => ({ description: 'A pleasant fictional home for screenshots (spec 6.2 numbers).', ...demo() }),

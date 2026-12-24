@@ -158,12 +158,32 @@ export async function readSkillUsage(ctx: Context, candidates: readonly string[]
   return { usage, probes };
 }
 
-/** Spec 5.1.2 / 4.12: only `skillOverrides`. Precedence: project local > project > user. */
-export async function readOverrides(
+/** `Record<string, boolean>` and nothing else: any other shape rejects the whole value (ADR-019). */
+function parseEnabledPlugins(raw: string): [string, boolean][] | undefined {
+  const value = parseJson(raw);
+  if (!isRecord(value)) return undefined;
+  const entries = Object.entries(value);
+  return entries.every((entry): entry is [string, boolean] => typeof entry[1] === 'boolean')
+    ? entries
+    : undefined;
+}
+
+export interface SettingsData {
+  overrides: Map<string, SkillOverride>;
+  /** "<plugin>@<marketplace>" to on/off. Only used to leave disabled plugins out; never output. */
+  enabledPlugins: Map<string, boolean>;
+  probes: FileProbe[];
+}
+
+/**
+ * Spec 5.1.2 / 4.12 and ADR-019: only `skillOverrides` and `enabledPlugins` are read from settings files.
+ * Precedence: project local > project > user.
+ */
+export async function readSettings(
   ctx: Context,
   configDirs: readonly string[],
   cwd: string,
-): Promise<{ overrides: Map<string, SkillOverride>; probes: FileProbe[] }> {
+): Promise<SettingsData> {
   const { join } = ctx.fs;
   // Lowest precedence first; among several profiles the first config dir wins.
   const files = [
@@ -172,6 +192,7 @@ export async function readOverrides(
     join(cwd, '.claude', 'settings.local.json'),
   ];
   const overrides = new Map<string, SkillOverride>();
+  const enabledPlugins = new Map<string, boolean>();
   const probes: FileProbe[] = [];
   for (const path of files) {
     const probe = emptyProbe(path);
@@ -179,22 +200,23 @@ export async function readOverrides(
     const read = await readFile(ctx, path, ctx.limits.maxJsonBytes);
     probe.found = read.found;
     if (read.text === undefined) continue;
-    const raw = read.truncated ? undefined : extractTopLevelKey(read.text, 'skillOverrides');
-    if (raw === undefined) {
+    const rawOverrides = read.truncated ? undefined : extractTopLevelKey(read.text, 'skillOverrides');
+    const rawPlugins = read.truncated ? undefined : extractTopLevelKey(read.text, 'enabledPlugins');
+    // Neither key: fine for a JSON object, a problem for anything else.
+    if (rawOverrides === undefined && rawPlugins === undefined) {
       if (!read.truncated && looksLikeObject(read.text)) probe.ok = true;
       else ctx.diags.add('settings-unreadable', path);
       continue;
     }
-    const parsed = parseSkillOverrides(raw);
-    if (!parsed) {
-      ctx.diags.add('settings-unreadable', path);
-      continue;
-    }
-    probe.ok = true;
-    probe.entries = parsed.size;
-    for (const [name, value] of parsed) overrides.set(name, value);
+    const parsed = rawOverrides === undefined ? new Map() : parseSkillOverrides(rawOverrides);
+    const plugins = rawPlugins === undefined ? [] : parseEnabledPlugins(rawPlugins);
+    probe.ok = parsed !== undefined && plugins !== undefined;
+    if (!probe.ok) ctx.diags.add('settings-unreadable', path);
+    probe.entries = parsed?.size ?? 0;
+    for (const [name, value] of parsed ?? []) overrides.set(name, value);
+    for (const [id, enabled] of plugins ?? []) enabledPlugins.set(id, enabled);
   }
-  return { overrides, probes };
+  return { overrides, enabledPlugins, probes };
 }
 
 /** Reads a JSON object file; records a diagnostic when it exists but is not one. */

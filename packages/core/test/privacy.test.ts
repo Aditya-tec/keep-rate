@@ -1,15 +1,27 @@
 // SR-03 / SR-04: nothing planted in ~/.claude.json, settings, transcripts, descriptions or paths may
 // reach anything that can be printed or sent.
 
+import { readFile } from 'node:fs/promises';
+import path from 'node:path';
 import {
   type Catalog,
   decodeReceipt,
   encodeReceipt,
+  fingerprintSync,
+  fp8,
   lockKey,
+  parseSkillFile,
   pluginKey,
   validatePayload,
 } from '@keeprate/protocol';
-import { CANARY, findCanaries, makeClaudeHome } from '@keeprate/testkit';
+import {
+  CANARY,
+  composeScenario,
+  findCanaries,
+  getScenario,
+  makeClaudeHome,
+  plugin,
+} from '@keeprate/testkit';
 import { describe, expect, it } from 'vitest';
 import {
   type Analysis,
@@ -76,6 +88,46 @@ describe('privacy canaries', () => {
           expect(findCanaries(text), label).toEqual([]);
         }
       }
+    } finally {
+      await home.cleanup();
+    }
+  });
+
+  it('lets nothing about a disabled plugin into the report, payload or receipt (ADR-019)', async () => {
+    const off = 'canary-corp-plugin';
+    const home = await makeClaudeHome(
+      composeScenario(getScenario('privacy-canaries'), {
+        plugins: [plugin(off, 'kettle-market', ['canary-corp-skill'])],
+        enabledPlugins: {
+          user: { [`${off}@kettle-market`]: false, 'canary-corp-other@canary-corp-market': false },
+        },
+      }),
+    );
+    try {
+      const file = path.join(
+        home.cfgDir,
+        'plugins/cache/kettle-market',
+        off,
+        '1.0.0/skills/canary-corp-skill',
+      );
+      const meta = parseSkillFile(await readFile(path.join(file, 'SKILL.md'), 'utf8'), 'canary-corp-skill');
+      const hidden = fp8(fingerprintSync(meta.name, meta.description));
+
+      const analysis = await analyze(optionsFor(home));
+      expect(analysis.skills.map((s) => s.invokeName)).not.toContain(`${off}:canary-corp-skill`);
+      expect(analysis.totals.installed).toBe(home.expected.installed);
+      const all = outputs(analysis);
+      for (const [label, text] of Object.entries(all)) {
+        expect(findCanaries(text), label).toEqual([]);
+        expect(text, label).not.toContain('enabledPlugins');
+        expect(text, label).not.toContain(hidden);
+      }
+      // Only the doctor mentions it, as a bare count of the one installed plugin that is off.
+      for (const label of ['report', 'payload', 'receipt']) {
+        expect(all[label]).not.toMatch(/disabledPlugins/i);
+      }
+      expect(doctorReport(analysis, { redacted: true }).disabledPlugins).toBe(1);
+      expect(doctorReport(analysis, { redacted: false }).disabledPlugins).toBe(1);
     } finally {
       await home.cleanup();
     }

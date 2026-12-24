@@ -104,6 +104,7 @@ async function check(home: ClaudeHome): Promise<void> {
   expectReport(analysis, expected);
 
   expect(analysis.noData).toBe(expected.noData);
+  expect(analysis.sourceDetail.disabledPlugins).toBe(expected.disabledPlugins);
   expect(analysis.sources).toBe(expected.sources);
   expect(analysis.observedBucket).toBe(expected.observedBucket);
   expect(Math.abs(analysis.observedDays - expected.observedDays)).toBeLessThanOrEqual(1);

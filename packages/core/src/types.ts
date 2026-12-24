@@ -164,6 +164,8 @@ export interface SourceDetail {
   pluginCache: Location[];
   /** Config dirs that have a `plugins/synced` folder (not parsed in v1). */
   syncedPluginDirs: number;
+  /** Installed plugins switched off by `enabledPlugins`. A count only: their names are not kept. */
+  disabledPlugins: number;
   /** Claude Code versions seen in transcripts. */
   claudeCodeVersions: string[];
 }

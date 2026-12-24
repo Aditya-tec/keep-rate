@@ -26,7 +26,7 @@ import {
   readInstalledPlugins,
   readLocks,
   readMarketplaces,
-  readOverrides,
+  readSettings,
   readSkillUsage,
   type Usage,
 } from './metadata';
@@ -235,7 +235,7 @@ export async function analyze(options: AnalyzeOptions): Promise<Analysis> {
   const windowStart = now - windowDays * DAY_MS;
   const { join } = fs;
 
-  const settings = await readOverrides(ctx, configDirs, env.cwd);
+  const settings = await readSettings(ctx, configDirs, env.cwd);
   const usage = await readSkillUsage(ctx, env.claudeJsonCandidates);
   const locks = await readLocks(ctx, env.agentsLockCandidates);
 
@@ -249,6 +249,7 @@ export async function analyze(options: AnalyzeOptions): Promise<Analysis> {
     managedDirs: await mapLimit(env.managedDirs, 4, (dir) => locate(ctx, dir)),
     pluginCache: [],
     syncedPluginDirs: 0,
+    disabledPlugins: 0,
     claudeCodeVersions: [],
   };
 
@@ -267,6 +268,12 @@ export async function analyze(options: AnalyzeOptions): Promise<Analysis> {
   await projectSkills(env.cwd);
 
   let registryPresent = false;
+  const disabledPlugins = new Set<string>();
+  const isDisabled = (pluginId: string) => {
+    const off = settings.enabledPlugins.get(pluginId) === false;
+    if (off) disabledPlugins.add(pluginId);
+    return off;
+  };
   for (const dir of configDirs) {
     const registry = await readInstalledPlugins(ctx, dir);
     const marketplaces = await readMarketplaces(ctx, dir);
@@ -276,8 +283,9 @@ export async function analyze(options: AnalyzeOptions): Promise<Analysis> {
     const cacheRoot = env.pluginCacheDir ?? join(dir, 'plugins', 'cache');
     detail.pluginCache.push(await locate(ctx, cacheRoot));
     if ((await statKind(ctx, join(dir, 'plugins', 'synced'))) === 'dir') detail.syncedPluginDirs++;
-    await list.add(await pluginFolders(ctx, cacheRoot, registry, marketplaces.repos));
+    await list.add(await pluginFolders(ctx, cacheRoot, registry, marketplaces.repos, isDisabled));
   }
+  detail.disabledPlugins = disabledPlugins.size;
 
   const scan =
     configDirs.length > 0

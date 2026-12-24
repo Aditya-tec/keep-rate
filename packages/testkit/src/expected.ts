@@ -47,6 +47,7 @@ export interface Facts {
   transcripts: { files: number; timestamps: number[]; uses: Array<{ name: string; ts: number }> };
   hasPluginsJson: boolean;
   hasLock: boolean;
+  disabledPlugins: number;
   symlinksSupported: boolean;
   permissionDeniedSupported: boolean;
   warnings: DoctorWarning[];
@@ -181,6 +182,7 @@ export function computeExpected(facts: Facts): ExpectedResult {
   return {
     ...byDefault,
     windowDays: WINDOW_DAYS,
+    disabledPlugins: facts.disabledPlugins,
     noData: facts.noData,
     sources:
       (facts.usage ? 1 : 0) |
