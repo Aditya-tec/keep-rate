@@ -1,0 +1,93 @@
+# KeepRate API Worker (spec 7). No secrets belong in this file: set them with `wrangler secret put`.
+# Always deploy with --env (see package.json). The top level has no bindings on purpose.
+name = "keeprate-api"
+main = "src/index.ts"
+compatibility_date = "2026-12-01"
+workers_dev = true
+preview_urls = false
+
+[build]
+# Embeds jobs/keys/public-keys.json and the commit SHA (dist/build-info.json).
+command = "node scripts/build-info.mjs"
+
+# Invocation logs would record the client IP and the Authorization secret (spec 7.6, SR-33).
+# Environments do not inherit this section, so each one repeats it.
+[observability]
+enabled = true
+redact_query_string = true
+
+[observability.logs]
+invocation_logs = false
+
+# ---------------------------------------------------------------------------- staging
+[env.staging]
+name = "keeprate-api-staging"
+
+[env.staging.vars]
+KR_ENV = "staging"
+KR_POW_BITS = "20"
+KR_MIN_CLIENT = "1.0.0"
+KR_SUBMISSIONS_PAUSED = "false"
+SITE_ORIGIN = "https://staging.keeprate-app.pages.dev"
+# Empty: /v1/health reports the commit SHA recorded by the build.
+KR_VERSION = ""
+
+[[env.staging.d1_databases]]
+binding = "DB"
+database_name = "keeprate-staging"
+# Replace with the ID printed by `wrangler d1 create keeprate-staging` (human task H-04).
+database_id = "REPLACE_AFTER_H04"
+migrations_dir = "migrations"
+
+[[env.staging.ratelimits]]
+name = "RL"
+namespace_id = "2001"
+simple = { limit = 10, period = 60 }
+
+[[env.staging.ratelimits]]
+name = "RL_READ"
+namespace_id = "2002"
+simple = { limit = 20, period = 60 }
+
+[env.staging.observability]
+enabled = true
+redact_query_string = true
+
+[env.staging.observability.logs]
+invocation_logs = false
+
+# ---------------------------------------------------------------------------- production
+[env.production]
+name = "keeprate-api"
+
+[env.production.vars]
+KR_ENV = "production"
+KR_POW_BITS = "20"
+KR_MIN_CLIENT = "1.0.0"
+KR_SUBMISSIONS_PAUSED = "false"
+SITE_ORIGIN = "https://keeprate-app.pages.dev"
+KR_VERSION = ""
+
+[[env.production.d1_databases]]
+binding = "DB"
+database_name = "keeprate-prod"
+# Replace with the ID printed by `wrangler d1 create keeprate-prod` (human task H-04).
+database_id = "REPLACE_AFTER_H04"
+migrations_dir = "migrations"
+
+[[env.production.ratelimits]]
+name = "RL"
+namespace_id = "1001"
+simple = { limit = 10, period = 60 }
+
+[[env.production.ratelimits]]
+name = "RL_READ"
+namespace_id = "1002"
+simple = { limit = 20, period = 60 }
+
+[env.production.observability]
+enabled = true
+redact_query_string = true
+
+[env.production.observability.logs]
+invocation_logs = false
