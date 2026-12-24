@@ -4,7 +4,7 @@
 export const TAGLINE = "Stars lie. Keep rate doesn't.";
 export const COMMAND = 'npx keeprate-cli';
 export const SHARE_COMMAND = 'npx keeprate-cli share';
-export const REPO_URL = 'https://github.com/Aditya-tec/keeprate';
+export const REPO_URL = 'https://github.com/Aditya-tec/keep-rate';
 export const ADVISORY_URL = `${REPO_URL}/security/advisories/new`;
 
 export const CLI_HEADER = 'KeepRate · your Claude Code skills · last {window} days';

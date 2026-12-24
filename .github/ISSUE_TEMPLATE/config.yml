@@ -1,8 +1,8 @@
 blank_issues_enabled: true
 contact_links:
   - name: Security vulnerability
-    url: https://github.com/Aditya-tec/keeprate/security/advisories/new
+    url: https://github.com/Aditya-tec/keep-rate/security/advisories/new
     about: Report privately. Do not open a public issue.
   - name: Privacy questions
-    url: https://github.com/Aditya-tec/keeprate/blob/main/docs/PRIVACY.md
+    url: https://github.com/Aditya-tec/keep-rate/blob/main/docs/PRIVACY.md
     about: What is collected, how long it is kept, and how to delete it.

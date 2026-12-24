@@ -89,3 +89,4 @@ Run tools through pnpm (`pnpm exec`, `pnpm run`, `pnpm --filter … exec`): the 
 - API rate-limit key: IPv4 full address, IPv6 /64 prefix (net_bucket stays /24 and /48 per §7.4).
 - Receipt: skills used only per `skillUsage` (no transcripts) have `uses` 0 but flag bit0 set — renderers MUST use the used flag, not uses > 0.
 - API GET /v1/snapshot → `{ok:true, snapshot:{...}}`; DELETE → 204, or 404 if nothing stored (CLI forget treats both as success). POST needs exact `Content-Type: application/json` and `Content-Length`.
+- GitHub repository: **`Aditya-tec/keep-rate`** (ADR-020). Deploys gated by repo variable `DEPLOYS_ENABLED` (ADR-021).

@@ -83,7 +83,8 @@ jobs:
 
   # Code change, job A: build with staging data and test dist locally. No deploy.
   staging-e2e:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    # Gated until Cloudflare is set up (docs/HUMAN_TASKS.md): repo variable DEPLOYS_ENABLED=true.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.DEPLOYS_ENABLED == 'true'
     environment: staging
     runs-on: ubuntu-latest
     timeout-minutes: 30

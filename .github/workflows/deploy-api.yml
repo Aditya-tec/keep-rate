@@ -29,7 +29,8 @@ jobs:
 
   staging:
     needs: test
-    if: github.ref == 'refs/heads/main'
+    # Gated until Cloudflare is set up (docs/HUMAN_TASKS.md): repo variable DEPLOYS_ENABLED=true.
+    if: github.ref == 'refs/heads/main' && vars.DEPLOYS_ENABLED == 'true'
     environment: staging
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -54,7 +55,7 @@ jobs:
 
   production:
     needs: staging
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && vars.DEPLOYS_ENABLED == 'true'
     environment: production # required reviewer
     runs-on: ubuntu-latest
     timeout-minutes: 15

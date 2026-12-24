@@ -1,4 +1,4 @@
-export const SECURITY_CONTACT = 'https://github.com/Aditya-tec/keeprate/security/advisories/new';
+export const SECURITY_CONTACT = 'https://github.com/Aditya-tec/keep-rate/security/advisories/new';
 
 /** RFC 9116 file. `Expires` is one year after `now`. */
 export function securityTxtContent(now) {

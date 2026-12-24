@@ -25,7 +25,7 @@ H-01, H-02, H-03, replace `CF_SUBDOMAIN`, H-04, H-05, H-06, H-07, H-08, then [Fi
 - [ ] Turn on 2FA: <https://github.com/settings/security>.
 - [ ] Sign the GitHub CLI in (browser flow): `gh auth login`.
 - [ ] Create the public repository and push (once the first commit exists):
-      `gh repo create Aditya-tec/keeprate --public --source . --remote origin --push`
+      `gh repo create Aditya-tec/keep-rate --public --source . --remote origin --push`
 - [ ] **Settings → Advanced Security** (or "Code security"): enable **Private vulnerability reporting**,
       **Secret scanning** with **Push protection**, **Dependabot alerts** and **Dependabot security updates**.
       Do **not** enable CodeQL "default setup"; `codeql.yml` already does it and the two conflict.
@@ -152,7 +152,7 @@ Do H-06 first: the CLI build embeds the public keys.
       user `Aditya-tec`, repository `keeprate`, workflow `release-cli.yml`, environment `npm-release`,
       and explicitly allow **npm publish**.
       CLI alternative (npm 11.15 or newer; check the flags with `npm trust github --help` first):
-      `npm trust github keeprate-cli --file release-cli.yml --repo Aditya-tec/keeprate --env npm-release --allow-publish`
+      `npm trust github keeprate-cli --file release-cli.yml --repo Aditya-tec/keep-rate --env npm-release --allow-publish`
 - [ ] Package settings → **Publishing access** → require two-factor authentication and disallow tokens.
 
 ## First deploy
@@ -210,3 +210,9 @@ From `docs/RECON.md` and the spec. Record each result in RECON.md.
 - [ ] Open a receipt with DevTools → Network: only same-origin requests.
 - [ ] `whoami --remote`, then `forget`, then `whoami --remote` shows nothing stored.
 - [ ] Sign off `docs/SECURITY_AUDIT.md`.
+
+## Repository variables that switch automation on (ADR-017, ADR-021)
+
+- [ ] `DEPLOYS_ENABLED=true` — only AFTER H-02 (environments with required reviewers) and H-03…H-06 are done. Until then push-triggered deploys are skipped. `gh variable set DEPLOYS_ENABLED --body true`
+- [ ] `SCHEDULES_ENABLED=true` — at launch, after the first manual staging + production publish succeeded.
+- [ ] Optional `KR_CONFIG_JSON` — client kill switch / message for `config.json` (RUNBOOK).

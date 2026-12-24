@@ -125,7 +125,7 @@ when the listing overflows its budget. Claude Code's own `/skill-doctor` reports
 
 - Signed public data: `https://keeprate-app.pages.dev/data/v1/`.
 - Weekly aggregates as CSV, published skills only, on the
-  [`data` branch](https://github.com/Aditya-tec/keeprate/tree/data), licensed **CC BY 4.0**.
+  [`data` branch](https://github.com/Aditya-tec/keep-rate/tree/data), licensed **CC BY 4.0**.
 - Moderation log on the same branch.
 - The code is MIT licensed, so anyone can check how a number is computed. Individual snapshots are never
   published.

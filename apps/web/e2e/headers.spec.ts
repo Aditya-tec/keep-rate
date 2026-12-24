@@ -46,7 +46,7 @@ test('badges and data can be used from other sites', async ({ request }) => {
 
 test('security.txt, robots.txt and the sitemap', async ({ request }) => {
   const security = await (await request.get('/.well-known/security.txt')).text();
-  expect(security).toContain('Contact: https://github.com/Aditya-tec/keeprate/security/advisories/new');
+  expect(security).toContain('Contact: https://github.com/Aditya-tec/keep-rate/security/advisories/new');
   expect(security).toContain('Preferred-Languages: en');
   const expires = Date.parse(security.match(/^Expires: (.+)$/m)?.[1] ?? '');
   expect(expires - Date.now()).toBeGreaterThan(30 * 86_400_000);

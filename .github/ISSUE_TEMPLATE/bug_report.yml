@@ -7,7 +7,7 @@ body:
       value: |
         **This tracker is public.** Never paste transcripts, prompts, `.claude.json`, settings files, tokens,
         your KeepRate identity file or private skill names. Security problems go to
-        [private vulnerability reporting](https://github.com/Aditya-tec/keeprate/security/advisories/new).
+        [private vulnerability reporting](https://github.com/Aditya-tec/keep-rate/security/advisories/new).
   - type: textarea
     id: what
     attributes:
