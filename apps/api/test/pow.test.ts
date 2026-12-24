@@ -38,14 +38,23 @@ async function submit(secret: string, pow: string | null): Promise<[number, stri
   return errorOf(response);
 }
 
-/** A nonce whose hash has exactly `zeroBits` leading zeros. */
-async function nonceWith(secret: string, zeroBits: number): Promise<string> {
+async function challengeFor(secret: string, body: Uint8Array): Promise<string> {
   const id = await publicInstallId(parseSecret(secret) as Uint8Array);
-  const challenge = powChallenge(HOUR, id, await bodyHash(bytes));
-  for (let n = 0; ; n++) {
-    if (leadingZeroBits(sha256Sync(utf8Encode(`${challenge}|${n}`))) === zeroBits) return String(n);
-  }
+  return powChallenge(HOUR, id, await bodyHash(body));
 }
+
+const zeroBits = (challenge: string, n: number) =>
+  leadingZeroBits(sha256Sync(utf8Encode(`${challenge}|${n}`)));
+
+function firstNonce(accept: (n: number) => boolean): string {
+  let n = 0;
+  while (!accept(n)) n++;
+  return formatPowHeader(HOUR, String(n));
+}
+
+/** A header that solves `other` but not `own`, so the rejection is certain and not merely likely. */
+const onlySolves = (other: string, own: string) =>
+  firstNonce((n) => zeroBits(other, n) >= 8 && zeroBits(own, n) < 8);
 
 describe('proof of work (SR-16)', () => {
   const rejected = [403, 'pow_invalid'];
@@ -62,20 +71,34 @@ describe('proof of work (SR-16)', () => {
   });
 
   it('rejects a solution made for another install', async () => {
-    const other = newSecret();
-    expect(await submit(newSecret(), await powFor(other, bytes))).toEqual(rejected);
+    const [secret, other] = [newSecret(), newSecret()];
+    const pow = onlySolves(await challengeFor(other, bytes), await challengeFor(secret, bytes));
+    expect(await submit(secret, pow)).toEqual(rejected);
+    expect(await submit(other, pow)).toBe(200);
   });
 
   it('rejects a solution made for other bytes', async () => {
     const secret = newSecret();
-    const pow = await powFor(secret, utf8Encode(`${body} `), { bits: 16 });
+    const other = await challengeFor(secret, utf8Encode(`${body} `));
+    const pow = onlySolves(other, await challengeFor(secret, bytes));
     expect(await submit(secret, pow)).toEqual(rejected);
   });
 
   it('rejects one bit too few', async () => {
     const secret = newSecret();
-    expect(await submit(secret, formatPowHeader(HOUR, await nonceWith(secret, 7)))).toEqual(rejected);
-    expect(await submit(secret, formatPowHeader(HOUR, await nonceWith(secret, 8)))).toBe(200);
+    const own = await challengeFor(secret, bytes);
+    expect(
+      await submit(
+        secret,
+        firstNonce((n) => zeroBits(own, n) === 7),
+      ),
+    ).toEqual(rejected);
+    expect(
+      await submit(
+        secret,
+        firstNonce((n) => zeroBits(own, n) === 8),
+      ),
+    ).toBe(200);
   });
 
   it('rejects a missing or malformed header', async () => {

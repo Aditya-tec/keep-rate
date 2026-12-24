@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { isPaused, minClientVersion, powBits } from '../src/env';
 import { UnavailableError } from '../src/errors';
 import { logError, scrub } from '../src/log';
-import { clientIp, ipPrefix, netBucket, quarterLabel } from '../src/net';
+import { clientIp, ipPrefix, netBucket, quarterLabel, rateLimitKey, rateLimitSubject } from '../src/net';
 import { storedClient } from '../src/submit';
 import { consoleLines } from './registry';
 
@@ -32,6 +32,42 @@ describe('ipPrefix', () => {
     ['1:2:3:4:5:6:7::8', 'unknown'],
   ])('reduces %j to %s', (ip, prefix) => {
     expect(ipPrefix(ip)).toBe(prefix);
+  });
+});
+
+describe('rate-limit subject', () => {
+  it.each([
+    ['203.0.113.7', 'v4:203.0.113.7'],
+    ['203.000.113.007', 'v4:203.0.113.7'],
+    // IPv4-mapped IPv6, dotted and hexadecimal, compressed and written out.
+    ['::ffff:1.2.3.4', 'v4:1.2.3.4'],
+    ['::FFFF:1.2.3.4', 'v4:1.2.3.4'],
+    ['::ffff:102:304', 'v4:1.2.3.4'],
+    ['0:0:0:0:0:ffff:1.2.3.4', 'v4:1.2.3.4'],
+    ['0000:0000:0000:0000:0000:ffff:0102:0304', 'v4:1.2.3.4'],
+    // IPv6: the first four groups, however the address is written.
+    ['2001:db8:1:2:aaaa:bbbb:cccc:dddd', 'v6:2001:db8:1:2'],
+    ['2001:0DB8:0001:0002::1', 'v6:2001:db8:1:2'],
+    ['2001:db8:1:2::', 'v6:2001:db8:1:2'],
+    ['2001:db8::1', 'v6:2001:db8:0:0'],
+    ['2001:db8:0:0:0:0:0:1', 'v6:2001:db8:0:0'],
+    ['2001:db8::5:0:0:1', 'v6:2001:db8:0:0'],
+    ['::1', 'v6:0:0:0:0'],
+    ['::', 'v6:0:0:0:0'],
+    ['fe80::1%eth0', 'v6:fe80:0:0:0'],
+    ['', 'unknown'],
+    ['not an address', 'unknown'],
+  ])('reduces %j to %s', (ip, subject) => {
+    expect(rateLimitSubject(ip)).toBe(subject);
+  });
+
+  it('gives equal keys to one subject and different keys to different ones', async () => {
+    const key = (ip: string) => rateLimitKey(env, ip);
+    expect(await key('::ffff:203.0.113.7')).toBe(await key('203.0.113.7'));
+    expect(await key('2001:db8:1:2::1')).toBe(await key('2001:0db8:0001:0002:ffff:ffff:ffff:ffff'));
+    expect(await key('2001:db8:1:2::1')).not.toBe(await key('2001:db8:1:3::1'));
+    expect(await key('203.0.113.7')).not.toBe(await key('203.0.113.8'));
+    expect(await key('2001:db8:1:2::1')).toMatch(/^[0-9a-f]{64}$/);
   });
 });
 

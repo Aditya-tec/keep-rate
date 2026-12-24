@@ -58,6 +58,21 @@ describe('privacy', () => {
     expect(b.limiterKey).not.toBe(a.limiterKey);
   });
 
+  it('keys IPv6 by /64 and IPv4-mapped addresses as IPv4, leaving net_bucket at /48', async () => {
+    const host = await submitFrom('2001:db8:1234:5678::1');
+    const neighbour = await submitFrom('2001:db8:1234:5678:ffff:ffff:ffff:ffff');
+    const otherSubnet = await submitFrom('2001:db8:1234:5679::1');
+    expect(neighbour.limiterKey).toBe(host.limiterKey);
+    expect(neighbour.readKey).toBe(host.readKey);
+    expect(otherSubnet.limiterKey).not.toBe(host.limiterKey);
+    expect(otherSubnet.bucket).toBe(host.bucket);
+
+    const plain = await submitFrom('192.0.2.55');
+    const mapped = await submitFrom('::ffff:192.0.2.55');
+    expect(mapped.limiterKey).toBe(plain.limiterKey);
+    expect(mapped.bucket).toBe(plain.bucket);
+  });
+
   it('buckets by /24 and /48 only', async () => {
     const bucket = async (ip: string) => (await submitFrom(ip)).bucket;
     expect(await bucket('203.0.113.7')).toBe(await bucket('203.0.113.200'));

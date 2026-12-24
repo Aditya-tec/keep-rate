@@ -53,6 +53,16 @@ describe('default export', () => {
     expect(statuses).toContain(429);
   });
 
+  it('does not give a fresh counter to each address of one IPv6 /64', async () => {
+    const statuses: number[] = [];
+    const secret = newSecret();
+    for (let i = 1; i <= 41; i++) {
+      const ip = { 'CF-Connecting-IP': `2001:db8:9:9::${i.toString(16)}` };
+      statuses.push((await call(snapshotRequest('GET', secret, ip))).status);
+    }
+    expect(statuses).toContain(429);
+  });
+
   it('has the migrated schema', async () => {
     const tables = await env.DB.prepare("SELECT name FROM sqlite_schema WHERE type = 'table'").all<{
       name: string;
