@@ -9,3 +9,9 @@ allowBuilds:
   "@resvg/resvg-js": true
   "@biomejs/biome": true
 saveExact: true
+# Security overrides (OSV). svgo 4.1.0 (the latest, used by astro at build time only) still asks for
+# css-select ^6 and css-what ^7, which pull versions with known denial-of-service advisories. The
+# patched lines are new major versions; remove these once svgo depends on them itself.
+overrides:
+  "css-select@^6.0.0": 7.0.0
+  "css-what@^7.0.0": 8.1.0

@@ -1,0 +1,14 @@
+# gitleaks configuration (SR-20). The default rule set stays on; this file only adds one narrow exception.
+[extend]
+useDefault = true
+
+# testkit plants synthetic "secrets" in generated homes so tests can prove they never leak (SR-03, SR-04).
+# The shape is what makes them useful canaries. The value is not a credential. Both conditions must match:
+# this one file AND a line that assembles a CANARY-kr-... value.
+[[allowlists]]
+description = "Synthetic CANARY values in testkit (not real credentials)"
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = ['''^packages/testkit/src/canaries\.ts$''']
+regexTarget = "line"
+regexes = ['''join\('sk-', 'ant-', 'api03-', 'CANARY-kr-[a-z-]+-\d{4}'\)''']

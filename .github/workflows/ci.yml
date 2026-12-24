@@ -82,9 +82,13 @@ jobs:
       # Vitest needs Node 22.12 or newer. Node 20 runs the packed tarball below instead (ADR-017).
       - name: Unit tests for core and cli
         if: matrix.node >= 22
+        # Vitest is started with the matrix Node itself: a "pnpm run" script would run on the devEngines
+        # Node whatever setup-node installed.
         run: |
-          pnpm --filter ./packages/core run test
-          pnpm --filter ./packages/cli run test
+          set -euo pipefail
+          node --version
+          (cd packages/core && node ../../node_modules/vitest/vitest.mjs run)
+          (cd packages/cli && node ../../node_modules/vitest/vitest.mjs run)
       - name: Install the packed tarball and run it with npx
         run: |
           set -euo pipefail
