@@ -148,3 +148,15 @@ ADR-001 to ADR-012 are the initial decisions from spec 3.2. Later ADRs record wh
 - **Decision:** Core also extracts `enabledPlugins` with the same `extractTopLevelKey` scanner, validated strictly as `Record<string, boolean>`. It is used only to drop skills of plugins set to `false`. It is never printed, stored in output, or sent; doctor shows only a count. A map with any non-boolean value is discarded whole (conservative).
 - **Alternatives:** Keep counting disabled plugins (inaccurate); read the whole settings file (violates data minimisation; settings can hold secrets in `env`).
 - **Consequences:** SR-03 still holds: no settings value appears in any output, payload or fragment (canary-tested). The privacy promise (§12.1) is unchanged, because nothing new leaves the machine. PRIVACY.md and CLAUDE.md list both keys.
+
+## ADR-020: The GitHub repository is `Aditya-tec/keep-rate`
+
+- **Context:** The owner created the repository as `Aditya-tec/keep-rate` (hyphenated). The spec assumed `Aditya-tec/keeprate`.
+- **Decision:** Every repository reference (README, plugin marketplace command `/plugin marketplace add Aditya-tec/keep-rate`, `npx skills add Aditya-tec/keep-rate`, security.txt contact, CLI `repository` field, npm trusted-publisher repo, CODEOWNERS links) uses `Aditya-tec/keep-rate`. The marketplace and plugin *names* stay `keeprate` (`/plugin install keeprate@keeprate`). `docs/SPEC.md` is left as the original spec.
+- **Consequences:** The npm trusted-publisher configuration (H-08) must name repository `Aditya-tec/keep-rate`, or OIDC publishing fails.
+
+## ADR-021: Deploys are gated by the repository variable `DEPLOYS_ENABLED`
+
+- **Context:** The code is pushed before the Cloudflare account, environments and secrets exist. Push-triggered deploy jobs would fail on every push and make GitHub auto-create unprotected `staging`/`production` environments.
+- **Decision:** Push-triggered jobs in `deploy-api.yml` and `publish.yml` run only when `vars.DEPLOYS_ENABLED == 'true'`. Scheduled jobs stay gated by `SCHEDULES_ENABLED` (ADR-017). Manual dispatch is unaffected.
+- **Consequences:** Create the environments with protection rules (H-02) BEFORE setting `DEPLOYS_ENABLED=true`.

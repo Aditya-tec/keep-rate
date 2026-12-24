@@ -3,7 +3,7 @@
 ## Reporting a vulnerability
 
 Report privately through
-[GitHub private vulnerability reporting](https://github.com/Aditya-tec/keeprate/security/advisories/new).
+[GitHub private vulnerability reporting](https://github.com/Aditya-tec/keep-rate/security/advisories/new).
 Do not open a public issue for a security problem.
 
 Please include what is affected, the steps to reproduce, and the impact. Use synthetic data only: never send
@@ -54,7 +54,7 @@ Only the latest released version of `keeprate-cli` receives fixes.
 
 ```sh
 npm audit signatures                                   # registry signatures and provenance
-gh attestation verify keeprate-cli-X.Y.Z.tgz --repo Aditya-tec/keeprate
+gh attestation verify keeprate-cli-X.Y.Z.tgz --repo Aditya-tec/keep-rate
 ```
 
 Each GitHub Release carries the tarball, a CycloneDX SBOM and the build attestation.

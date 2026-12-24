@@ -21,7 +21,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Aditya-tec/keeprate.git",
+    "url": "git+https://github.com/Aditya-tec/keep-rate.git",
     "directory": "packages/cli"
   },
   "homepage": "https://keeprate-app.pages.dev",

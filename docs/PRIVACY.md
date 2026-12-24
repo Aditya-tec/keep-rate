@@ -107,6 +107,6 @@ claim formal compliance or certification.
 
 ## Contact
 
-[GitHub issues](https://github.com/Aditya-tec/keeprate/issues) (public), or
-[private vulnerability reporting](https://github.com/Aditya-tec/keeprate/security/advisories/new) for anything
+[GitHub issues](https://github.com/Aditya-tec/keep-rate/issues) (public), or
+[private vulnerability reporting](https://github.com/Aditya-tec/keep-rate/security/advisories/new) for anything
 sensitive.

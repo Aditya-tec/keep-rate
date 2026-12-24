@@ -1,8 +1,8 @@
 # KeepRate
 
 [![npm](https://img.shields.io/npm/v/keeprate-cli)](https://www.npmjs.com/package/keeprate-cli)
-[![CI](https://github.com/Aditya-tec/keeprate/actions/workflows/ci.yml/badge.svg)](https://github.com/Aditya-tec/keeprate/actions/workflows/ci.yml)
-[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/Aditya-tec/keeprate/badge)](https://scorecard.dev/viewer/?uri=github.com/Aditya-tec/keeprate)
+[![CI](https://github.com/Aditya-tec/keep-rate/actions/workflows/ci.yml/badge.svg)](https://github.com/Aditya-tec/keep-rate/actions/workflows/ci.yml)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/Aditya-tec/keep-rate/badge)](https://scorecard.dev/viewer/?uri=github.com/Aditya-tec/keep-rate)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 **Stars lie. Keep rate doesn't.**
@@ -80,7 +80,7 @@ The API host is completed at the first release.
 As a plugin:
 
 ```text
-/plugin marketplace add Aditya-tec/keeprate
+/plugin marketplace add Aditya-tec/keep-rate
 /plugin install keeprate@keeprate
 /keeprate:check
 ```
@@ -88,7 +88,7 @@ As a plugin:
 Or as a standalone skill:
 
 ```sh
-npx skills add Aditya-tec/keeprate --skill keeprate
+npx skills add Aditya-tec/keep-rate --skill keeprate
 ```
 
 then `/keeprate`.

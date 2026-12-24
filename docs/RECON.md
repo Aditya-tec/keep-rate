@@ -46,7 +46,7 @@ Per spec §0.3 rule 2, this file contains **structure only**: key names, types, 
 | npm `keeprate-cli`, `skill-keeprate` | free | `npm view` returned E404 for both. Not reserved until the first publish (H-08). |
 | `keeprate.pages.dev` | **TAKEN** | Serves an unrelated site (title "KEEP RATE", a commerce fee product). Use `keeprate-app` (ADR-016). |
 | `keeprate-app.pages.dev` | apparently free | Hostname did not resolve. Confirm when the Pages project is created (H-04). |
-| GitHub `Aditya-tec/keeprate` | not created yet | Public API answered 404. |
+| GitHub `Aditya-tec/keep-rate` | not created yet | Public API answered 404. |
 | `npx skills add <repo> --skill <name>` | confirmed | Flag documented in the `vercel-labs/skills` README. |
 | Local Node vs wrangler | **too old** | Installed wrangler requires Node >= 22.19; this machine has 22.16. Upgrade (Node 26) before `wrangler login`. |
 

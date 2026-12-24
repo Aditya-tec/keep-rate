@@ -18,7 +18,7 @@ It applies in this repository and wherever someone represents the project.
 ## Reporting
 
 Report privately to the maintainer through the
-[private reporting form](https://github.com/Aditya-tec/keeprate/security/advisories/new), with a title that
+[private reporting form](https://github.com/Aditya-tec/keep-rate/security/advisories/new), with a title that
 starts "Conduct:". You can also use GitHub's **Report content** option on the comment concerned. Reports are
 kept confidential.
 
