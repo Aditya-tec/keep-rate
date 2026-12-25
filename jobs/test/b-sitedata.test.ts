@@ -80,7 +80,13 @@ const RANK_KEYS = ['keepRank', 'starsRank', 'gap'];
 
 function assertStats(skill: SkillPublicStats, extra: string[] = []): void {
   const published = skill.status === 'published';
-  const allowed = [...STAT_KEYS, ...extra, ...(published ? [...PUBLISHED_KEYS, ...RANK_KEYS] : [])];
+  const allowed = [
+    ...STAT_KEYS,
+    ...extra,
+    ...(published ? [...PUBLISHED_KEYS, ...RANK_KEYS] : []),
+    // Network count: only for the meter of an unlocking skill.
+    ...(skill.status === 'unlocking' ? ['nets'] : []),
+  ];
   for (const key of Object.keys(skill)) expect(allowed, `${skill.id} has "${key}"`).toContain(key);
   expect(isValidSkillId(skill.id)).toBe(true);
   expect(skill.slug).toBe(slugForIdSync(skill.id));
@@ -272,7 +278,7 @@ describe('generated data', () => {
     expect(pages.length).toBe(Math.min(FIXTURE_SIZE, MAX_SKILL_PAGES));
     expect(pages.slice(0, published.length).map((p) => p.id)).toEqual(published.map((p) => p.id));
     for (const page of pages) {
-      assertStats(page, ['description']);
+      assertStats(page, page.status === 'published' ? ['description', 'trend'] : ['description']);
       expect(page.description ?? '').not.toMatch(UNSAFE);
       expect(Array.from(page.description ?? '').length).toBeLessThanOrEqual(300);
     }

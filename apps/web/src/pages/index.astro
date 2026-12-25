@@ -3,11 +3,12 @@ import { sanitizeName } from '@keeprate/protocol';
 import CommandBox from '../components/CommandBox.astro';
 import PrivacyPromise from '../components/PrivacyPromise.astro';
 import Receipt from '../components/Receipt.astro';
+import ScatterChart, { MIN_POINTS } from '../components/ScatterChart.astro';
 import SkillLink from '../components/SkillLink.astro';
 import Unlocking from '../components/Unlocking.astro';
 import { RANK_MIN_N, RANK_MIN_NETS, SHARE_COMMAND, TAGLINE } from '../copy';
 import Base from '../layouts/Base.astro';
-import { leaderboard, siteInfo, siteStats } from '../lib/data';
+import { leaderboard, scatter, siteInfo, siteStats } from '../lib/data';
 import { formatDate, formatInt, formatPercent, formatUtcTime } from '../lib/format';
 import { paranoidCommands } from '../lib/paranoid';
 import { receiptView, type ViewItem } from '../lib/receipt-view';
@@ -15,6 +16,7 @@ import { receiptView, type ViewItem } from '../lib/receipt-view';
 const info = siteInfo();
 const stats = siteStats();
 const board = leaderboard();
+const chart = scatter();
 // Ranked skills only: a preview is a ranking.
 const top = board.mostKept.filter((skill) => skill.keepRank !== undefined).slice(0, 5);
 const closest = board.unlocking.slice(0, 3);
@@ -167,6 +169,18 @@ const counters = [
     }
     <p><a href="/leaderboard/">See the full leaderboard</a></p>
   </section>
+
+  {
+    chart.skills.length >= MIN_POINTS && (
+      <section aria-labelledby="gap">
+        <h2 id="gap">Stars vs kept</h2>
+        <ScatterChart data={chart} variant="teaser" />
+        <p>
+          <a href="/leaderboard/gap/">See the full chart, its table and the biggest gaps</a>
+        </p>
+      </section>
+    )
+  }
 
   <section aria-labelledby="privacy">
     <h2 id="privacy">The privacy promise</h2>

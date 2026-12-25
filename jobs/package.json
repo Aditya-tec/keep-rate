@@ -22,6 +22,7 @@
     "monitor": "tsx src/ops/monitor.ts",
     "surface": "tsx src/ops/surface.ts",
     "weekly-export": "tsx src/aggregate/weekly-export.ts",
+    "weekly-report": "tsx src/report/weekly.ts",
     "keys:generate": "tsx src/keys/generate.ts",
     "admin:moderate": "tsx src/admin/moderate.ts",
     "admin:pause": "tsx src/admin/pause.ts"

@@ -10,6 +10,13 @@ export const MAX_RULES = 100;
 export const MAX_LINE_CHARS = 2000;
 
 // Rules apply in file order: the /badge/* block must stay after /* so that "!" can unset CORP.
+//
+// The last two blocks are /try/ (spec 9.6). A header set by two rules is joined with a comma, and every policy
+// in a joined Content-Security-Policy is enforced, so they add restrictions to /* and can never loosen it:
+// the page may turn no string into code or markup (Trusted Types; its one policy allows its own worker), and
+// the worker that reads the user's files may load and contact nothing. connect-src alone does not cover
+// import(), a nested worker or a font, so each of those is closed too. The worker is one file that loads
+// nothing, and its own policy does not apply to fetching it.
 const TEMPLATE = `/*
   Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' {{API_ORIGIN}}; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; upgrade-insecure-requests
   Strict-Transport-Security: max-age=31536000; includeSubDomains
@@ -30,6 +37,10 @@ const TEMPLATE = `/*
 /data/v1/*
   Access-Control-Allow-Origin: *
   Cache-Control: public, max-age=300
+/try/*
+  Content-Security-Policy: require-trusted-types-for 'script'; trusted-types keeprate-try
+/_astro/scan.worker*
+  Content-Security-Policy: default-src 'none'; script-src 'none'; connect-src 'none'; worker-src 'none'; font-src 'none'
 `;
 
 /** Problems that would make Cloudflare drop rules. */

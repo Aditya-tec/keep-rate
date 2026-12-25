@@ -26,6 +26,7 @@ const { site, env } = siteInfo();
 const canonical = path === undefined ? undefined : new URL(path, site).href;
 const image = new URL(ogImage, site).href;
 const nav = [
+  ['/try/', 'Try it'],
   ['/leaderboard/', 'Leaderboard'],
   ['/badges/', 'Badges'],
   ['/methodology/', 'Methodology'],

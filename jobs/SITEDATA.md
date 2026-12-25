@@ -48,8 +48,9 @@ first and names the `names/` entry.
 
 | File | Type |
 |---|---|
-| `leaderboard.json` | `LeaderboardData`. `mostKept`: ranked skills by `keepRank`, then "published, not yet ranked" ones **without `keepRank`** (by `wilsonLower`); the web must not number those. `mostStarred`, `gap`: ranked skills only. `unlocking` has `n`, no keep fields |
-| `skill-pages.json` | `SkillPageData[]`, at most 2,000: published (by `keepRank`) first, then the most-starred others. `trend` is not produced (P1) |
+| `leaderboard.json` | `LeaderboardData`. `mostKept`: ranked skills by `keepRank`, then "published, not yet ranked" ones **without `keepRank`** (by `wilsonLower`); the web must not number those. `mostStarred`, `gap`: ranked skills only. `unlocking` has `n` and `nets`, no keep fields, closest to unlocking first |
+| `skill-pages.json` | `SkillPageData[]`, at most 2,000: published (by `keepRank`) first, then the most-starred others. `trend`: published skills with 3 or more published weeks in `aggregates_weekly` (12 at most, this week last) |
+| `scatter.json` | `ScatterData`: stars vs kept, ranked skills only (the 200 with the largest `n`), with the SVG geometry of the full chart and the teaser (`jobs/src/sitedata/scatter.ts`) |
 | `site.json` | `{ env: "production" \| "staging", site: string, api: string, generatedAt: string }` |
 
 ## Rules the web build can rely on
@@ -59,7 +60,7 @@ first and names the `names/` entry.
 - `keepRank`, `starsRank` and `gap` come together, only for published skills with `n` >= 50 on 20+ networks (ADR-022).
 - `status === "under_review"` comes only from a moderator. A published or unlocking skill may have no badge file
   (badges need 3+ networks, are capped per run and give way to the file budget): check `badges-index.json`.
-- `n` exists only for `published` and `unlocking`.
+- `n` exists only for `published` and `unlocking`. `nets` exists only for `unlocking`, capped at 10.
 - `gap = starsRank - keepRank` (positive: ranks higher by keep than by stars). Label it "Stars vs kept".
 - `name` is `sanitizeName`d and `description` is control-free and at most 300 chars, but **both are still untrusted
   text**: they can contain `<`, `>`, `&` and quotes. Render as text only.
@@ -75,3 +76,9 @@ first and names the `names/` entry.
 | badge of a skill no longer in the catalog | `fx-retired/old-skills/gone-skill-0abc12` |
 
 `distribution.json` is `ready: true` in the fixture.
+
+## Weekly report (`pnpm weekly-report`, spec 8.6)
+
+Reads only the signed data that is live on the site (`KR_ENV`), and writes `reports/<ISO-week>.md` with
+`reports/<ISO-week>/top-kept.png` and `stars-vs-kept.png`. `--fixture` builds the same from the synthetic
+data and marks everything SYNTHETIC. `weekly-report.yml` commits the result to the `data` branch.

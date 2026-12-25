@@ -1,8 +1,14 @@
 // The long-tail skill page: `/s/?id=<catalog id>`, filled from one shard. All values are inserted as text.
-import { isValidSkillId, type SkillPublicStats, sanitizeName, skillsShardPathSync } from '@keeprate/protocol';
+import {
+  isValidSkillId,
+  PUBLISH_MIN_N,
+  type SkillPublicStats,
+  sanitizeName,
+  skillsShardPathSync,
+} from '@keeprate/protocol';
 import { byId, el, getJson, isRecord } from '../lib/dom';
 import { badgeMarkdown, formatInt, formatPercent, installSnippet, isSafeSlug, repoUrl } from '../lib/format';
-import { intervalText, STATUS_NOTES, statusHeadline } from '../lib/skill-text';
+import { intervalText, STATUS_NOTES, statusHeadline, UNLOCK_NOTE, unlockCount } from '../lib/skill-text';
 
 const root = byId('skill');
 const site = root.dataset.site ?? location.origin;
@@ -81,6 +87,19 @@ function render(skill: SkillPublicStats, badge: boolean): void {
       ),
     ),
   ];
+  if (skill.status === 'unlocking') {
+    const value = unlockCount(skill);
+    const text = `${value}/${PUBLISH_MIN_N} installs`;
+    children.push(
+      el(
+        'p',
+        { class: 'unlock-meter' },
+        el('progress', { max: String(PUBLISH_MIN_N), value: String(value), 'aria-label': text }),
+        el('span', { class: 'num' }, text),
+      ),
+      el('p', { class: 'small muted' }, UNLOCK_NOTE),
+    );
+  }
   if (install) children.push(el('h2', {}, 'Install'), el('pre', {}, el('code', {}, install)));
   if (badge) {
     children.push(el('h2', {}, 'Badge'), el('pre', {}, el('code', {}, badgeMarkdown(site, skill.slug))));

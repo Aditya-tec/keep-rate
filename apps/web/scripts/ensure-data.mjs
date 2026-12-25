@@ -6,6 +6,7 @@ const required = [
   'src/generated/site.json',
   'src/generated/leaderboard.json',
   'src/generated/skill-pages.json',
+  'src/generated/scatter.json',
   'public/data/v1/stats.json',
 ];
 const missing = required.filter((file) => !existsSync(fileURLToPath(new URL(`../${file}`, import.meta.url))));

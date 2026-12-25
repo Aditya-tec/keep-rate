@@ -1,0 +1,67 @@
+---
+// "Compare with a friend" (spec 9.1, P1). Hidden until the page script has numbers to compare with. The form
+// is never submitted anywhere (the CSP has form-action 'none'): the script reads it and stops the submit.
+import type { ArchetypeKey, Band } from '@keeprate/protocol';
+import { COMMAND } from '../copy';
+import { siteInfo } from '../lib/data';
+
+interface Props {
+  archetype: ArchetypeKey;
+  band: Band;
+}
+
+const { archetype, band } = Astro.props;
+const { site } = siteInfo();
+const fields = [
+  ['cmp-installed', 'Skills installed', 9999],
+  ['cmp-used', 'Used in the last 30 days', 9999],
+  ['cmp-eligible', 'Installed 14 days or more (optional)', 9999],
+  ['cmp-tokens', 'Tokens per turn on unused skills (optional)', 10_000_000],
+] as const;
+---
+
+<section
+  id="compare"
+  hidden
+  aria-labelledby="compare-title"
+  data-site={site}
+  data-archetype={archetype}
+  data-band={band}
+>
+  <h2 id="compare-title">Compare with a friend</h2>
+  <p>Put your numbers next to this setup. It is worked out in your browser: nothing is sent.</p>
+  <form id="compare-form" novalidate>
+    <div class="field">
+      <label for="cmp-link">Paste your receipt link</label>
+      <input type="text" id="cmp-link" autocomplete="off" spellcheck="false" aria-describedby="cmp-help" />
+      <p id="cmp-help" class="small muted">
+        <code>{COMMAND}</code> prints it. Or leave this empty and type your numbers.
+      </p>
+    </div>
+    <fieldset class="number-fields">
+      <legend>Or type your numbers</legend>
+      {
+        fields.map(([id, label, max]) => (
+          <div class="field">
+            <label for={id}>{label}</label>
+            <input type="number" id={id} min="0" max={max} step="1" inputmode="numeric" autocomplete="off" />
+          </div>
+        ))
+      }
+    </fieldset>
+    <p id="compare-error" class="form-error" role="alert"></p>
+    <button type="submit" class="button-primary">Compare</button>
+  </form>
+
+  <div id="compare-result" hidden>
+    <p id="compare-line" role="status"></p>
+    <ul class="cards compare-cards" id="compare-cards"></ul>
+    <div class="field">
+      <label for="compare-link">Comparison link</label>
+      <input type="text" id="compare-link" readonly />
+    </div>
+    <button type="button" id="compare-copy">Copy the comparison link</button>
+    <span class="status" role="status" id="compare-copied"></span>
+    <p class="small muted">The link holds only these whole numbers.</p>
+  </div>
+</section>

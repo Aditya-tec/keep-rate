@@ -51,6 +51,35 @@ Only these, plus a file you name with `--html`:
 
 There is no telemetry, update check or crash reporting.
 
+## Browser mode (`/try/`)
+
+The website can make the same report without installing anything. You choose your `~/.claude` folder and,
+optionally, `~/.claude.json`, `~/.agents` (needed for skills.sh skills, because browsers do not follow links)
+or only its `.skill-lock.json`.
+
+Skills found only in `~/.agents` appear in the report marked "from ~/.agents (not confirmed in Claude Code)".
+They are **not** part of what is shared unless you tick "These ~/.agents skills are also installed in Claude
+Code" on the consent screen. The receipt link is made from the report, so it includes them.
+
+- **Nothing is uploaded.** The files are read by a Web Worker in your browser, and that worker is served with a
+  security policy under which it can load and contact nothing. No request at all is made while your files are read; you
+  can watch this in the developer tools. Your browser may call choosing a folder an "upload": it only gives the
+  page access.
+- **What is read** is what the CLI reads (the table above), from the chosen files only. Project skills and
+  managed skills are not seen. Nothing is written to your files and they are not kept: closing the page forgets
+  them.
+- **Sharing** is optional and works like `share`: the page downloads and verifies the signed public data, shows
+  you the whole payload and its sha256, and sends exactly those bytes only when you press the button. The
+  client name is `web/<version>`. The server keeps the same data as below.
+- **What the page keeps** in this browser's `localStorage`, only once you use the share step:
+  `keeprate.try.newest-data` (the date of the newest signed data accepted, so that older data is refused),
+  `keeprate.try.deletions` (how often delete was asked for, so that a send waiting in another tab is dropped) and
+  `keeprate.try.identity` (your delete key, the date it was made and your contributor number). Any script on the
+  site's origin and anyone using the same browser profile can read the key, which allows reading and deleting that
+  one snapshot. It is removed when you delete your data or clear the site's data. The page shows the key until
+  you confirm that you saved it; with a saved key you can see or delete the snapshot from any browser.
+- Sharing from both the CLI and the browser on one computer stores two snapshots. Use one of them.
+
 ## What `share` sends
 
 You see the whole payload before anything is sent. It contains:

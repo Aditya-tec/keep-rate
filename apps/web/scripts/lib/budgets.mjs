@@ -13,10 +13,13 @@ export const BUDGETS = [
   ['/s/ (shell)', (route) => route === '/s/', 10 * KB, undefined],
   ['/s/<slug>/', (route) => route.startsWith('/s/') && route !== '/s/', 5 * KB, undefined],
   ['/badges/', (route) => route === '/badges/', 20 * KB, undefined],
+  ['/try/', (route) => route === '/try/', 150 * KB, undefined],
   ['static pages', () => true, 0, undefined],
 ];
 
 const IMPORT = /(?:\bfrom|\bimport)\s*\(?\s*["'](\.{1,2}\/[^"']+\.js)["']/g;
+/** A worker is started from a URL held in a string (/try/), not imported. */
+const WORKER = /["'`]\/(_astro\/[^"'`\s]+\.js)["'`]/g;
 
 /** The entry scripts of a page and everything they import, as dist-relative paths. */
 function scriptGraph(dist, entries) {
@@ -26,9 +29,11 @@ function scriptGraph(dist, entries) {
     const file = queue.pop();
     if (seen.has(file)) continue;
     seen.add(file);
-    for (const [, specifier] of readFileSync(join(dist, file), 'utf8').matchAll(IMPORT)) {
+    const code = readFileSync(join(dist, file), 'utf8');
+    for (const [, specifier] of code.matchAll(IMPORT)) {
       queue.push(posix.join(dirname(file).replaceAll('\\', '/'), specifier));
     }
+    for (const [, path] of code.matchAll(WORKER)) queue.push(path);
   }
   return seen;
 }

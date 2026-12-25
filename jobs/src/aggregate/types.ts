@@ -77,7 +77,17 @@ export interface PreviousRow {
   iso_week: string;
 }
 
+/** One published week of a skill (aggregates_weekly), for the trend sparkline. */
+export interface HistoryRow {
+  skill_id: string;
+  iso_week: string;
+  n: number;
+  kept: number;
+}
+
 export interface AggregateRows {
+  /** Weekly snapshots of the last TREND_WEEKS weeks. */
+  history?: HistoryRow[];
   skills: SkillRow[];
   clusters: ClusterRow[];
   installs: InstallRow[];
@@ -138,6 +148,10 @@ export interface SkillAggregate {
   wilsonUpper?: number;
   heavy?: number;
   netsOk?: boolean;
+  /** Unlocking only: network buckets among the counted installs. */
+  nets?: number;
+  /** Published only, oldest first, this week last; only with TREND_MIN_WEEKS or more weeks. */
+  trend?: Array<{ week: string; keep: number; n: number }>;
   /** Ranks and gap: only for published skills with n >= 50 on 20+ networks. */
   keepRank?: number;
   starsRank?: number;

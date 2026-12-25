@@ -52,6 +52,18 @@ export async function renderPng(node: OgNode, fonts: Font[]): Promise<Buffer> {
   return rendered.asPng();
 }
 
+/** A hand-written SVG (a report chart) to PNG, with the bundled font only. */
+export async function svgToPng(svg: string): Promise<Buffer> {
+  const rendered = await renderAsync(svg, {
+    font: {
+      loadSystemFonts: false,
+      fontFiles: FONT_FILES.map(({ file }) => join(FONT_DIR, file)),
+      defaultFontFamily: 'JetBrains Mono NL',
+    },
+  });
+  return rendered.asPng();
+}
+
 // The hash of what produced an image travels inside it (a PNG tEXt chunk), so an image restored from a
 // CI cache can be skipped even without jobs/.cache/og-hashes.json.
 const KEYWORD = 'kr-og';

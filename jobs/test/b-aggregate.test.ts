@@ -74,7 +74,12 @@ describe('computeAggregate thresholds', () => {
   });
 
   it('gives unlocking skills a count and nothing else', () => {
-    expect(only([row(0, { n: 14, nets: 14 })])[0]).toEqual({ id: skillId(0), status: 'unlocking', n: 14 });
+    expect(only([row(0, { n: 14, nets: 9 })])[0]).toEqual({
+      id: skillId(0),
+      status: 'unlocking',
+      n: 14,
+      nets: 9,
+    });
   });
 
   it('computes keep, the Wilson interval and heavy use among keepers', () => {
@@ -115,7 +120,7 @@ describe('review flags and moderation', () => {
     const at = (previous: AggregateRows['previous']) =>
       computeAggregate(rows([held], { previous }), catalog, [], NOW).skills[0];
     // Never published before: the new installs simply wait.
-    expect(at([])).toEqual({ id: skillId(0), status: 'unlocking', n: 10, flags: ['burst'] });
+    expect(at([])).toEqual({ id: skillId(0), status: 'unlocking', n: 10, nets: 10, flags: ['burst'] });
     // Published before: that number stays.
     expect(at([{ skill_id: skillId(0), n: 40, kept: 30, iso_week: '2026-W52' }])).toMatchObject({
       status: 'published',

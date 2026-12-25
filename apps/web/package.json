@@ -14,11 +14,13 @@
     "test:e2e": "playwright test"
   },
   "dependencies": {
+    "@keeprate/core": "workspace:*",
     "@keeprate/protocol": "workspace:*"
   },
   "devDependencies": {
     "@astrojs/check": "0.9.12",
     "@axe-core/playwright": "4.14.1",
+    "@keeprate/testkit": "workspace:*",
     "@playwright/test": "1.66.1",
     "astro": "7.5.3",
     "typescript": "6.0.3"

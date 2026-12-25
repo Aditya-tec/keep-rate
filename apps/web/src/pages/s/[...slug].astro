@@ -1,13 +1,16 @@
 ---
-import { BADGE_MIN_N, PUBLISH_MIN_N, sanitizeName, type SkillPageData } from '@keeprate/protocol';
+import { BADGE_MIN_N, sanitizeName, type SkillPageData } from '@keeprate/protocol';
 import { BADGE_MIN_NETS } from '../../copy';
 import CommandBox from '../../components/CommandBox.astro';
 import IntervalBar from '../../components/IntervalBar.astro';
+import Sparkline from '../../components/Sparkline.astro';
+import UnlockMeter from '../../components/UnlockMeter.astro';
 import Base from '../../layouts/Base.astro';
 import { badgeSlugs, siteInfo } from '../../lib/data';
 import { badgeMarkdown, formatInt, formatPercent, installSnippet, repoUrl } from '../../lib/format';
 import { staticSkills } from '../../lib/skill-href';
-import { intervalText, STATUS_NOTES, statusHeadline } from '../../lib/skill-text';
+import { intervalText, STATUS_NOTES, statusHeadline, UNLOCK_NOTE } from '../../lib/skill-text';
+import { sparkline } from '../../lib/sparkline';
 
 /** `jobs og` renders images for this many entries of skill-pages.json (jobs/SITEDATA.md). */
 const SKILLS_WITH_OG_IMAGE = 300;
@@ -28,10 +31,8 @@ const published = skill.status === 'published' && skill.keep !== undefined;
 const repo = repoUrl(skill.repo, skill.path);
 const install = installSnippet(skill.repo, skill.path);
 const badge = badgeSlugs().has(skill.slug);
-const trend = skill.trend ?? [];
-const points = trend
-  .map((week, i) => `${(i / Math.max(1, trend.length - 1)) * 100},${28 - Math.min(1, Math.max(0, week.keep)) * 26}`)
-  .join(' ');
+// Undefined with fewer than three published weeks: then there is no trend section.
+const spark = published ? sparkline(skill.trend) : undefined;
 ---
 
 <Base
@@ -61,9 +62,10 @@ const points = trend
     }
     {
       skill.status === 'unlocking' && (
-        <progress max={PUBLISH_MIN_N} value={skill.n ?? 0} aria-label={`Unlocking progress for ${name}`}>
-          {skill.n ?? 0} of {PUBLISH_MIN_N}
-        </progress>
+        <Fragment>
+          <UnlockMeter skill={skill} />
+          <p class="small muted">{UNLOCK_NOTE}</p>
+        </Fragment>
       )
     }
     <ul class="cards">
@@ -100,18 +102,10 @@ const points = trend
   </section>
 
   {
-    published && trend.length > 1 && (
+    spark && (
       <section aria-labelledby="trend">
         <h2 id="trend">Weekly trend</h2>
-        <svg
-          class="sparkline"
-          viewBox="0 0 100 30"
-          preserveAspectRatio="none"
-          role="img"
-          aria-label={`Keep rate by week: ${trend.map((w) => `${w.week} ${formatPercent(w.keep)}`).join(', ')}`}
-        >
-          <polyline points={points} vector-effect="non-scaling-stroke" />
-        </svg>
+        <Sparkline spark={spark} />
       </section>
     )
   }

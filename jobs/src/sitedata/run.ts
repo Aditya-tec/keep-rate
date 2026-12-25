@@ -23,6 +23,7 @@ const OWNED = [
   'public/shields',
   'src/generated/leaderboard.json',
   'src/generated/skill-pages.json',
+  'src/generated/scatter.json',
   'src/generated/site.json',
 ];
 

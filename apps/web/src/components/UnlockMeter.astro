@@ -1,0 +1,19 @@
+---
+import { PUBLISH_MIN_N, sanitizeName, type SkillPublicStats } from '@keeprate/protocol';
+import { unlockCount } from '../lib/skill-text';
+
+interface Props {
+  skill: SkillPublicStats;
+}
+
+const { skill } = Astro.props;
+const name = sanitizeName(skill.name);
+const value = unlockCount(skill);
+---
+
+<span class="unlock-meter">
+  <progress max={PUBLISH_MIN_N} value={value} aria-label={`${name}: ${value} of ${PUBLISH_MIN_N} installs`}>
+    {value} of {PUBLISH_MIN_N}
+  </progress>
+  <span class="num">{value}/{PUBLISH_MIN_N} installs</span>
+</span>

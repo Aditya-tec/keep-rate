@@ -93,6 +93,20 @@ const inventory = [
     backups (when enabled) are kept 30 days.
   </p>
 
+  <h2 id="browser-mode">Browser mode</h2>
+  <ul>
+    <li>
+      <a href="/try/">/try/</a> reads the folders you choose inside your browser. Nothing is uploaded, and the worker that
+      reads them is not allowed to make any network request. Of <code>.claude.json</code>, only <code>skillUsage</code> is
+      used.
+    </li>
+    <li>
+      Sharing from there is the same snapshot as above, shown in full first, and the server keeps the same data. Your
+      delete key is kept in this browser’s <code>localStorage</code> until you delete your data or clear the site’s data,
+      so anyone using the same browser profile can read or delete that snapshot.
+    </li>
+  </ul>
+
   <h2>This website</h2>
   <ul>
     <li>No analytics, cookies, third-party JavaScript or web fonts.</li>

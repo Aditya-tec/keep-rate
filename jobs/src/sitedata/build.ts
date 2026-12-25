@@ -7,6 +7,8 @@ import {
   type LeaderboardData,
   type NamesShard,
   namesShardPath,
+  PUBLISH_MIN_N,
+  PUBLISH_MIN_NETS,
   type RemoteConfig,
   reachablePairs,
   type SiteStats,
@@ -23,6 +25,7 @@ import type { CatalogDetails } from '../catalog/types';
 import type { KrEnv } from '../lib/origins';
 import { BADGE_RUNBOOK_FILES } from '../publish/check-dist';
 import { badgeSvg, badgeValue, shieldsEndpoint } from './badges';
+import { scatterData } from './scatter';
 import { sanitizeDescription } from './text';
 
 export const MAX_SKILL_PAGES = 2000;
@@ -67,6 +70,9 @@ function publicStats(entry: CatalogEntry, aggregate: SkillAggregate | undefined)
   if (!aggregate) return skill;
   // Explicit allowlist: internal fields (kept, flags) never leave the job.
   if (aggregate.status === 'published' || aggregate.status === 'unlocking') skill.n = aggregate.n as number;
+  // Capped at the requirement: the meter needs no more.
+  if (aggregate.status === 'unlocking' && aggregate.nets !== undefined)
+    skill.nets = Math.min(aggregate.nets, PUBLISH_MIN_NETS);
   if (aggregate.status === 'published') {
     skill.keep = aggregate.keep as number;
     skill.wilsonLower = aggregate.wilsonLower as number;
@@ -81,6 +87,19 @@ function publicStats(entry: CatalogEntry, aggregate: SkillAggregate | undefined)
     }
   }
   return skill;
+}
+
+/** How close an unlocking skill is, 0 to 1: on the requirement it is further from, then on both together. */
+function closeness(skill: SkillPublicStats): [number, number] {
+  const installs = Math.min(1, (skill.n ?? 0) / PUBLISH_MIN_N);
+  const networks = Math.min(1, (skill.nets ?? 0) / PUBLISH_MIN_NETS);
+  return [Math.min(installs, networks), installs + networks];
+}
+
+function byCloseness(a: SkillPublicStats, b: SkillPublicStats): number {
+  const [worstA, bothA] = closeness(a);
+  const [worstB, bothB] = closeness(b);
+  return worstB - worstA || bothB - bothA || b.stars - a.stars || compare(a.id, b.id);
 }
 
 function leaderboard(skills: readonly SkillPublicStats[], generatedAt: string): LeaderboardData {
@@ -103,9 +122,7 @@ function leaderboard(skills: readonly SkillPublicStats[], generatedAt: string): 
     mostKept: [...ranked.sort(byKeep), ...unranked],
     mostStarred: [...ranked].sort((a, b) => b.stars - a.stars || byKeep(a, b)),
     gap: [...ranked].sort((a, b) => (b.gap as number) - (a.gap as number) || byKeep(a, b)),
-    unlocking: skills
-      .filter((s) => s.status === 'unlocking')
-      .sort((a, b) => (b.n as number) - (a.n as number) || b.stars - a.stars || compare(a.id, b.id)),
+    unlocking: skills.filter((s) => s.status === 'unlocking').sort(byCloseness),
   };
 }
 
@@ -113,6 +130,7 @@ function skillPages(
   skills: readonly SkillPublicStats[],
   board: LeaderboardData,
   details: CatalogDetails | undefined,
+  aggregates: ReadonlyMap<string, SkillAggregate>,
 ): SkillPageData[] {
   const others = skills
     .filter((s) => s.status !== 'published')
@@ -123,6 +141,9 @@ function skillPages(
     const description = sanitizeDescription(detail?.description ?? '');
     if (description) page.description = description;
     if (!page.license && detail?.license) page.license = detail.license;
+    // Only on skill pages (not in the shards), and only next to a published number.
+    const trend = skill.status === 'published' ? aggregates.get(skill.id)?.trend : undefined;
+    if (trend) page.trend = trend;
     return page;
   });
 }
@@ -197,7 +218,7 @@ export function buildSiteFiles(input: SiteInput): SiteFiles {
   for (const [path, shard] of namesShards(catalog.entries)) files.set(`${DATA}/${path}`, json(shard));
 
   const board = leaderboard(skills, generatedAt);
-  const pages = skillPages(skills, board, input.details);
+  const pages = skillPages(skills, board, input.details, byId);
 
   // Badge files are the only part of the build that grows without bound, so they are what gives way: the
   // newest first. Everything else is counted (or reserved for) before them.
@@ -242,6 +263,7 @@ export function buildSiteFiles(input: SiteInput): SiteFiles {
 
   files.set('src/generated/leaderboard.json', json(board));
   files.set('src/generated/skill-pages.json', json(pages));
+  files.set('src/generated/scatter.json', json(scatterData(board.mostKept, generatedAt)));
   files.set('src/generated/site.json', json({ ...input.site, generatedAt }));
   return files;
 }

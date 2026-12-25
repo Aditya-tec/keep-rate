@@ -15,6 +15,7 @@ const TEMPLATES = [
   '/security/',
   '/faq/',
   '/data/',
+  '/try/',
 ];
 
 const promiseText = PRIVACY_PROMISE.map((paragraph) =>
@@ -94,7 +95,15 @@ test('the skip link is the first thing focused', async ({ page, browserName }) =
 
 test('pages fit a small screen', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 640 });
-  for (const path of ['/', '/leaderboard/', '/methodology/', '/privacy/', '/data/', '/c/fresh/na/']) {
+  for (const path of [
+    '/',
+    '/leaderboard/',
+    '/methodology/',
+    '/privacy/',
+    '/data/',
+    '/c/fresh/na/',
+    '/try/',
+  ]) {
     await page.goto(path);
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     expect(overflow, `${path} scrolls sideways`).toBeLessThanOrEqual(0);

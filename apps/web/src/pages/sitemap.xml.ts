@@ -5,6 +5,7 @@ import { staticSkills } from '../lib/skill-href';
 
 const PAGES = [
   '/',
+  '/try/',
   '/r/',
   '/leaderboard/',
   '/leaderboard/stars/',

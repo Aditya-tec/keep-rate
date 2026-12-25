@@ -68,6 +68,8 @@ export interface SkillPublicStats {
   heavy?: number;
   /** Published only: nets ≥ 10 satisfied (always true when published; kept for the badge). */
   netsOk?: boolean;
+  /** Unlocking only: network buckets among the counted installs, capped at PUBLISH_MIN_NETS (the meter's max). */
+  nets?: number;
   keepRank?: number;
   starsRank?: number;
   /** starsRank − keepRank ("Stars vs kept"). */
@@ -108,4 +110,30 @@ export interface SkillPageData extends SkillPublicStats {
   description?: string;
   /** Weekly keep history for the sparkline (P1); published weeks only. */
   trend?: Array<{ week: string; keep: number; n: number }>;
+}
+
+/** Coordinates of one stars-vs-kept chart, in SVG user units. `points` follow ScatterData.skills. */
+export interface ScatterPlot {
+  width: number;
+  height: number;
+  /** The plot area; x0/y0 is its top left corner. */
+  area: { x0: number; y0: number; x1: number; y1: number };
+  /** Decades of the log star scale. */
+  xTicks: Array<{ x: number; label: string }>;
+  yTicks: Array<{ y: number; label: string }>;
+  /** `y` is at the Wilson lower bound, `top` at the upper bound. */
+  points: Array<{ x: number; y: number; top: number }>;
+  /** Names of the biggest gaps, placed so that they do not overlap. */
+  labels: Array<{ x: number; y: number; anchor: 'start' | 'middle' | 'end'; text: string; point: number }>;
+}
+
+/** `apps/web/src/generated/scatter.json` — stars vs kept, ranked skills only (spec 9.1, P1). */
+export interface ScatterData {
+  schema: 1;
+  generatedAt: string;
+  /** Number of ranked skills; `skills` may hold fewer (the ones with the largest n). */
+  ranked: number;
+  skills: SkillPublicStats[];
+  full: ScatterPlot;
+  teaser: ScatterPlot;
 }

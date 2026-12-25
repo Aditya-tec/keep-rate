@@ -44,7 +44,16 @@ describe('_headers', () => {
       '/badge/*',
       '/shields/*',
       '/data/v1/*',
+      '/try/*',
+      '/_astro/scan.worker*',
     ]);
+    // /try/ only adds policies (spec 9.6): the worker that reads the user's files can load and contact nothing.
+    expect(text).toContain(
+      "/_astro/scan.worker*\n  Content-Security-Policy: default-src 'none'; script-src 'none'; connect-src 'none'; worker-src 'none'; font-src 'none'\n",
+    );
+    expect(text).toMatch(
+      /\/try\/\*\n {2}Content-Security-Policy: require-trusted-types-for 'script'; trusted-types/,
+    );
     expect(text).toMatch(
       /\/badge\/\*\n {2}! Cross-Origin-Resource-Policy\n {2}Cross-Origin-Resource-Policy: cross-origin/,
     );
@@ -86,16 +95,20 @@ const PAGE = `<!DOCTYPE html><html lang="en"><head><title>x</title>
 <p>&lt;script&gt;alert(1)&lt;/script&gt;</p><textarea><style></textarea><svg><title>t</title><path d="M0"/></svg></body></html>`;
 
 let sites = 0;
-/** A minimal valid dist, plus extra files (`path: content`). */
-function dist(files: Record<string, string> = {}): string {
+const HEADERS = renderHeaders('production', 'https://api.test');
+
+/** A minimal valid dist, plus extra files (`path: content`); `null` leaves one out. */
+function dist(files: Record<string, string | null> = {}): string {
   const root = join(dir, `site-${sites++}`, 'dist');
   const all = {
     'index.html': PAGE,
     'data/v1/catalog.json': '{}',
     'badge/o/functions/a.svg': '<svg/>',
+    _headers: HEADERS,
     ...files,
   };
   for (const [path, content] of Object.entries(all)) {
+    if (content === null) continue;
     mkdirSync(dirname(join(root, path)), { recursive: true });
     writeFileSync(join(root, path), content);
   }
@@ -155,8 +168,8 @@ describe('check-dist', () => {
   it('passes a clean build and reports totals', async () => {
     const root = dist();
     const report = checkDist(root);
-    expect(report).toMatchObject({ errors: [], warnings: [], files: 3, badges: 1, html: 1 });
-    expect(report.largest.path).toBe('index.html');
+    expect(report).toMatchObject({ errors: [], warnings: [], files: 4, badges: 1, html: 1 });
+    expect(report.largest.path).toBe('_headers');
     expect(await checkDistMain([root])).toBe(0);
   });
 
@@ -193,7 +206,41 @@ describe('check-dist', () => {
     expect(checkDist(join(dir, 'nowhere')).errors).toHaveLength(1);
     const empty = join(dir, 'empty', 'dist');
     mkdirSync(empty, { recursive: true });
-    expect(checkDist(empty).errors).toEqual(['data/v1/catalog.json is missing', 'no HTML files in dist']);
+    expect(checkDist(empty).errors).toEqual([
+      'data/v1/catalog.json is missing',
+      'no HTML files in dist',
+      expect.stringContaining('_headers is missing'),
+    ]);
+  });
+
+  it('fails without _headers, or without the policy for every page (SR-17)', async () => {
+    const without = dist({ _headers: null });
+    expect(checkDist(without).errors).toEqual([expect.stringContaining('_headers is missing')]);
+    expect(await checkDistMain([without])).toBe(1);
+    for (const headers of [
+      '',
+      '/*\n  X-Content-Type-Options: nosniff\n',
+      "/badge/*\n  Content-Security-Policy: default-src 'none'\n",
+      "/*\n  Content-Security-Policy: script-src 'self'\n",
+      "# /*\n  Content-Security-Policy: default-src 'none'\n",
+    ]) {
+      expect(checkDist(dist({ _headers: headers })).errors, JSON.stringify(headers)).toEqual([
+        "SR-17: _headers: /* has no Content-Security-Policy with default-src 'none'",
+      ]);
+    }
+  });
+
+  it('fails when /try/ or its worker lacks its own rule, or the rule no longer matches a file', () => {
+    const built = { 'try/index.html': PAGE, '_astro/scan.worker-a1.js': '' };
+    expect(checkDist(dist(built)).errors).toEqual([]);
+    const general = HEADERS.slice(0, HEADERS.indexOf('/try/*'));
+    expect(checkDist(dist({ ...built, _headers: general })).errors).toEqual([
+      expect.stringContaining('/try/* has no'),
+      expect.stringContaining('/_astro/scan.worker* has no'),
+    ]);
+    expect(checkDist(dist({ 'try/index.html': PAGE, '_astro/reader-a1.js': '' })).errors).toEqual([
+      expect.stringContaining('no built file matches /_astro/scan.worker*'),
+    ]);
   });
 
   it('prints only the first errors', async () => {

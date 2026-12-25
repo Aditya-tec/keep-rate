@@ -20,6 +20,7 @@ import type {
   ClusterCandidate,
   ClusterRow,
   Exclusions,
+  HistoryRow,
   InstallRow,
   ModerationRow,
   ModerationTarget,
@@ -51,6 +52,10 @@ export const MAX_NEW_BADGES = 200;
 export const PREVIOUS_MAX_AGE_DAYS = 45;
 /** Histogram bins below this count are merged into a neighbour. */
 export const MIN_BIN_COUNT = 5;
+/** A trend goes back this many ISO weeks, the current one included ... */
+export const TREND_WEEKS = 12;
+/** ... and is only shown with this many published weeks. */
+export const TREND_MIN_WEEKS = 3;
 
 /** badges_ever slugs become file paths, so only this shape is accepted. */
 const SLUG = /^[a-z0-9][a-z0-9-]*\/[a-z0-9._-]+\/[a-z0-9._-]+-[0-9a-f]{6}$/;
@@ -167,6 +172,24 @@ export function isoWeek(date: Date): string {
 const round = (x: number): number => Math.round(x * 10_000) / 10_000;
 const compare = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
+/**
+ * The sparkline of a published skill: its stored published weeks before this one, then this week's numbers.
+ * Undefined with fewer than TREND_MIN_WEEKS of them.
+ */
+export function trendFor(
+  history: readonly HistoryRow[],
+  current: { week: string; n: number; kept: number },
+): SkillAggregate['trend'] {
+  const weeks = history
+    .filter((w) => w.iso_week < current.week && w.n >= PUBLISH_MIN_N && w.kept >= 0 && w.kept <= w.n)
+    .map((w) => ({ week: w.iso_week, n: w.n, kept: w.kept }))
+    .sort((a, b) => compare(a.week, b.week));
+  const trend = [...weeks, current]
+    .slice(-TREND_WEEKS)
+    .map(({ week, n, kept }) => ({ week, keep: round(kept / n), n }));
+  return trend.length >= TREND_MIN_WEEKS ? trend : undefined;
+}
+
 /** Why a moderator should look at a skill. Neither reason changes what is shown. */
 function reviewReasons(row: SkillRow): SkillCandidate['reasons'] {
   const reasons: SkillCandidate['reasons'] = [];
@@ -262,6 +285,12 @@ export function computeAggregate(
   // Only exact catalog ids count (the API's bloom filter has false positives).
   const data = new Map(rows.skills.filter((r) => stars.has(r.skill_id)).map((r) => [r.skill_id, r]));
   const previous = new Map(rows.previous.map((r) => [r.skill_id, r]));
+  const history = new Map<string, HistoryRow[]>();
+  for (const week of rows.history ?? []) {
+    const weeks = history.get(week.skill_id);
+    if (weeks) weeks.push(week);
+    else history.set(week.skill_id, [week]);
+  }
   const ids = new Set(data.keys());
   const excluded = new Set<string>();
   for (const row of latest.values()) {
@@ -337,10 +366,12 @@ export function computeAggregate(
           heavy: keepers > 0 ? round(Math.min(row?.heavy ?? 0, keepers) / keepers) : 0,
           netsOk: true,
         };
+        const trend = trendFor(history.get(id) ?? [], { week: isoWeek(now), n, kept });
+        if (trend) skill.trend = trend;
         if (n >= RANK_MIN_N && nets >= RANK_MIN_NETS)
           ranked.push({ skill, stars: stars.get(id) as number, lower: interval.lower });
       } else if (n >= PROGRESS_MIN_N && n < PUBLISH_MIN_N) {
-        skill = { id, status: 'unlocking', n };
+        skill = { id, status: 'unlocking', n, nets };
       } else {
         skill = { id, status: 'collecting' };
       }

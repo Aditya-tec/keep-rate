@@ -1,9 +1,10 @@
 ---
 import type { SkillPublicStats } from '@keeprate/protocol';
 import { LEADERBOARD_NOTE, RANK_MIN_N, RANK_MIN_NETS, SHARE_COMMAND } from '../copy';
-import { leaderboard } from '../lib/data';
+import { leaderboard, scatter } from '../lib/data';
 import { formatDate, formatInt, formatPercent, formatUtcTime } from '../lib/format';
 import CommandBox from './CommandBox.astro';
+import ScatterChart from './ScatterChart.astro';
 import SkillLink from './SkillLink.astro';
 import Unlocking from './Unlocking.astro';
 
@@ -64,6 +65,8 @@ const captions = {
     }
   </ul>
 </nav>
+
+{view === 'gap' && <ScatterChart data={scatter()} variant="full" />}
 
 {
   rows.length === 0 ? (
@@ -197,7 +200,10 @@ const captions = {
         <p>Nothing is in the unlocking stage right now.</p>
       ) : (
         <Fragment>
-          <p>These skills need more contributors before a keep rate is published. Only counts are shown.</p>
+          <p>
+            These skills need more contributors before a keep rate is published. The closest come first. Only
+            counts are shown.
+          </p>
           <Unlocking skills={data.unlocking.slice(0, MAX_ROWS)} />
         </Fragment>
       )}

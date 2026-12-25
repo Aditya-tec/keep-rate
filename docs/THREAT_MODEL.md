@@ -42,6 +42,7 @@ flowchart LR
   API --> D1
   API -->|GET and verify bloom filter| PAGES
   VIS -->|static GET; fragment never sent| PAGES
+  VIS -->|"/try/ only, after consent: /v1/snapshot"| API
   REPOS -->|crawl, never execute| JOBS
   JOBS -->|D1 HTTP API| D1
   JOBS -->|sign and Direct Upload| PAGES
@@ -52,6 +53,7 @@ flowchart LR
 | Boundary crossing | Untrusted input | Main controls |
 |---|---|---|
 | Files on disk → CLI | Skill files, transcripts, lock and plugin metadata | Defensive parsers, key-only extraction, size caps, sanitisation, symlink limits |
+| Picked files → `/try/` worker | The same files | The same parsers; only the files core reads are passed on; the worker has no network |
 | CLI output → terminal and Claude | Skill names | Sanitisation; descriptions never printed; the skill treats output as data |
 | Pages → CLI and Worker | Catalog, config, bloom filter | Ed25519-signed manifest, hashes, freshness window, embedded keys |
 | Internet → API Worker | Headers and bodies | Cheapest-first pipeline, byte cap, PoW, rate limit, strict schema |
@@ -94,8 +96,25 @@ flowchart LR
 |---|---|---|---|
 | I1 | The CLI leaks transcripts, paths, secrets or private skill names | Payload allowlist; zero network by default; key-only reads of `.claude.json` and settings; no descriptions printed; canary tests (SR-01 to SR-05) | `--html` output shows real local skill names, under a warning |
 | I2 | The server or its logs leak personal data | No IPs stored; 16-bit re-keyed network bucket; peppered hash; bucketed values; day precision; 120-day retention; invocation logs off (SR-12, SR-33) | Cloudflare processes IPs to deliver traffic. `wrangler tail` shows headers live, so its output is never pasted anywhere. |
-| I3 | XSS or a supply-chain bug exfiltrates data in the browser | Strict CSP, no third-party JavaScript, no inline script, escaping (SR-17, SR-18); for `/try/`, a Web Worker and an API that accepts only small schema-valid payloads | A share page URL carries the user's counts as integers, visible to anyone they give it to |
+| I3 | XSS or a supply-chain bug exfiltrates data in the browser | Strict CSP, no third-party JavaScript, no inline script, escaping (SR-17, SR-18), and `check-dist` fails a build without its policy; `/try/` as below. **The API is not a barrier:** any script running on a page could send data in a schema-valid payload (chosen catalog IDs under a secret it picks, read back with `GET`), and CSP does not restrict navigation. The control is that no foreign script runs | A share page URL carries the user's counts as integers, visible to anyone they give it to |
 | I4 | Secrets committed to the repository | gitleaks on full history, push protection, pre-commit hook, `wrangler.toml` check (SR-20) | — |
+
+### `/try/` browser mode
+
+Built (spec 9.6, ADR-026); tested in `apps/web/test/try-*.test.ts` and `apps/web/e2e/try.spec.ts`. The scoped
+adversarial review of spec M9 (2026-12-25) found no Critical, High or Medium issue; its five Low issues are
+fixed, each with a regression test.
+
+| Threat | Controls | Residual risk |
+|---|---|---|
+| The page, or a bug in it, sends what it read | Reading happens in a worker served with `default-src`, `script-src`, `connect-src`, `worker-src` and `font-src` all `'none'`, so it can load and contact nothing (e2e: fetch, `import()`, nested worker, font); no request is made at all while files are read (e2e); CSP and no third-party JavaScript for the page; planted secrets never appear in the page or a request (e2e) | The page's own script sees the report (names included). If it were hostile it could send it out, through the API or by navigating |
+| Markup or script from a skill name or a server message | Names are sanitised by core and put in as text; Trusted Types on `/try/` forbids turning strings into markup or script | Firefox and older Safari ignore Trusted Types and rely on the code using text only |
+| A malicious or compromised deployment of the site | None in the page itself: whoever serves the site chooses the script and the policy. CSP does not restrict navigation either | The CLI, installed from npm with provenance, does not depend on the site's code. Deploys need the protected environment |
+| Something private is shared | The payload is built by the same code as the CLI's, validated, shown whole with its hash, and those bytes are sent only on click. Skills found only in `~/.agents` (perhaps another tool's) are left out unless the user ticks the box, decided by which input a file came from (e2e, both states) | Exact totals reveal the number of private skills (stated on the consent screen) |
+| Stale or forged public data | Same signature, hash and age checks as the CLI, keys built into the script, newest accepted date kept in `localStorage` | Clearing site data forgets that date |
+| A delete or a second tab races a send | One Web Lock around reading, making, sending and deleting the identity; a delete drops a send that has not gone out, in every tab, and waits for one that has; "I saved it" marks only the key on the screen (e2e) | Without the Web Locks API (no supported browser) tabs would not be serialised |
+| The delete key is stolen | Random 32 bytes; sent only to the API in `Authorization`; shown until saved, then never again | `localStorage` is readable by any script on the origin and by anyone using the browser profile; it allows reading and deleting one anonymous snapshot |
+| A hostile or huge folder hangs the tab | Line, file and skill caps of core; lines are split without being buffered past the cap; four files at a time; a lock file over 1 MiB is not read and at most 5,000 of its names are used, in linear time; reading can be stopped | Very large folders take long to list in the browser itself |
 
 ### Denial of service
 

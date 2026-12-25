@@ -1,0 +1,196 @@
+---
+// Browser mode (spec 9.6). The page is static; scripts/try reads the picked files in a Web Worker.
+import Base from '../../layouts/Base.astro';
+import { siteInfo } from '../../lib/data';
+
+const { api, env } = siteInfo();
+---
+
+<Base
+  title="Try in your browser · KeepRate"
+  description="Choose your Claude Code folder and see which skills you really use. Your files are read in your browser; nothing is uploaded."
+  path="/try/"
+>
+  <h1>Try it in your browser</h1>
+  <p class="lead">
+    Choose your Claude Code folder and see which installed skills you actually use. The same report as the command line,
+    with nothing to install.
+  </p>
+  <blockquote>
+    <p>
+      <strong>Nothing is uploaded.</strong> Your files are read inside your browser. The only thing that can ever be sent
+      is a small anonymous snapshot, and only if you choose to share it after reading all of it.
+    </p>
+  </blockquote>
+  <details>
+    <summary>Check that for yourself</summary>
+    <ol>
+      <li>Open your browser’s developer tools (<kbd>F12</kbd>, or <kbd>Cmd</kbd>+<kbd>Option</kbd>+<kbd>I</kbd>) on the
+        Network tab.</li>
+      <li>Choose your folder and press “Show my report”. No request appears: the page already has all it needs.</li>
+      <li>
+        The code that reads your files runs in a separate Web Worker, served with a security policy
+        (<code>default-src 'none'</code>) under which it can load and contact nothing.
+      </li>
+    </ol>
+  </details>
+
+  <noscript>
+    <p>This page needs JavaScript. Without it, run this instead:</p>
+    <pre><code>npx keeprate-cli</code></pre>
+  </noscript>
+  <p id="unsupported" role="alert" hidden>
+    This browser cannot choose folders. Use a desktop browser, or run <code>npx keeprate-cli</code>.
+  </p>
+
+  <div id="try" data-api={api} data-env={env}>
+    <form id="pick">
+      <h2>1. Choose your files</h2>
+      <div class="field">
+        <label for="claude-dir">Your <code>~/.claude</code> folder (required)</label>
+        <input type="file" id="claude-dir" webkitdirectory aria-describedby="hidden-help" />
+      </div>
+      <div id="hidden-help" class="small muted">
+        <p>Folders starting with a dot are often hidden in file dialogs:</p>
+        <ul>
+          <li><strong>macOS:</strong> press <kbd>Cmd</kbd>+<kbd>Shift</kbd>+<kbd>.</kbd> in the dialog, or press
+            <kbd>Cmd</kbd>+<kbd>Shift</kbd>+<kbd>G</kbd> and type <code>~/.claude</code>.</li>
+          <li><strong>Windows:</strong> type <code>%USERPROFILE%\.claude</code> in the dialog’s address bar and press
+            <kbd>Enter</kbd>.</li>
+          <li><strong>Linux:</strong> press <kbd>Ctrl</kbd>+<kbd>H</kbd> to show hidden folders, or
+            <kbd>Ctrl</kbd>+<kbd>L</kbd> and type <code>~/.claude</code>.</li>
+        </ul>
+        <p>Your browser may ask you to confirm an “upload”. That only lets this page read the files; nothing is sent.</p>
+      </div>
+
+      <div class="field">
+        <label for="claude-json"><code>~/.claude.json</code> (optional: Claude Code’s own usage counters)</label>
+        <input type="file" id="claude-json" />
+        <p class="small muted">
+          Only its <code>skillUsage</code> part is read. The rest of the file is dropped right away.
+        </p>
+      </div>
+      <details>
+        <summary>Skills installed with skills.sh (<code>npx skills add</code>)</summary>
+        <div class="field">
+          <label for="agents-dir">Your <code>~/.agents</code> folder (optional)</label>
+          <input type="file" id="agents-dir" webkitdirectory />
+          <p class="small muted">
+            skills.sh puts links into <code>~/.claude/skills</code>, and browsers do not follow links. Choose this folder
+            so that those skills are in your report. The page cannot see whether Claude Code has them, so they are marked,
+            and left out of sharing unless you say so.
+          </p>
+        </div>
+        <div class="field">
+          <label for="lock-file">Or only <code>~/.agents/.skill-lock.json</code> (optional: install dates and sources)</label>
+          <input type="file" id="lock-file" />
+        </div>
+      </details>
+      <p class="small muted">
+        Skills inside a project (<code>.claude/skills</code>) are not included here. Run
+        <code>npx keeprate-cli</code> in that project to count them.
+      </p>
+      <p class="actions">
+        <button type="submit" id="run" class="button-primary" disabled>Show my report</button>
+        <button type="button" id="stop" hidden>Stop reading</button>
+      </p>
+    </form>
+
+    <p id="status" class="status" role="status"></p>
+    <p id="problem" role="alert"></p>
+
+    <section id="result" hidden aria-labelledby="report-title">
+      <h2 id="report-title" tabindex="-1">2. Your report</h2>
+      <blockquote id="notes" hidden></blockquote>
+      <div id="report" translate="no"></div>
+      <p class="actions">
+        <a class="button button-primary" id="receipt-link" target="_blank" rel="noopener">View your receipt</a>
+      </p>
+      <p class="small muted">
+        The receipt is drawn in your browser from the part of the link after <code>#</code>, which is never sent. It holds
+        short hashes of your skill names, private ones included, so share that address knowingly.
+      </p>
+
+      <h2>3. Share (optional)</h2>
+      <p>Help rank skills by how often they are kept. You see exactly what would be sent before anything leaves.</p>
+      <p><button type="button" id="review">Review what would be sent</button></p>
+      <p id="share-status" class="status" role="status"></p>
+      <div id="consent" hidden>
+        <h3 id="consent-title" tabindex="-1">What would be sent</h3>
+        <p id="target"></p>
+        <div id="agents-choice" hidden>
+          <p>
+            <label>
+              <input type="checkbox" id="include-agents" aria-describedby="agents-help" />These <code>~/.agents</code>
+              skills are also installed in Claude Code
+            </label>
+          </p>
+          <p class="small muted" id="agents-help">
+            Found only in your <code>~/.agents</code> folder: <span id="agents-names" translate="no"></span>. They are left out of the
+            snapshot unless you tick this.
+          </p>
+        </div>
+        <pre id="payload" role="region" aria-label="The snapshot" tabindex="0"></pre>
+        <p class="small">sha256 of the exact bytes (the snapshot without spaces and line breaks): <code id="payload-hash"></code></p>
+        <p class="small" id="not-sent"></p>
+        <p class="small" id="server-note"></p>
+        <blockquote id="share-notes"></blockquote>
+        <p><strong id="question"></strong></p>
+        <p class="actions">
+          <button type="button" id="send" class="button-primary">Send this anonymous snapshot</button>
+          <button type="button" id="cancel">Cancel</button>
+        </p>
+      </div>
+      <div id="sent"></div>
+    </section>
+
+    <section aria-labelledby="mine-title">
+      <h2 id="mine-title" tabindex="-1">Your shared data</h2>
+      <div id="key-panel" hidden>
+        <blockquote>
+          <p>
+            <strong>Save this delete key now.</strong> It is the only way to see or delete your snapshot if this
+            browser’s storage is cleared. Anyone who has it can read or delete your snapshot, so do not post it. It is
+            shown until you confirm that you saved it.
+          </p>
+          <div class="field">
+            <label for="delete-key">Delete key</label>
+            <input type="text" id="delete-key" readonly autocomplete="off" spellcheck="false" />
+          </div>
+          <p class="actions">
+            <button type="button" id="copy-key">Copy key</button>
+            <button type="button" id="key-saved">I saved it</button>
+          </p>
+          <p id="key-status" class="status" role="status"></p>
+        </blockquote>
+      </div>
+      <p id="mine-state"></p>
+      <div id="mine-actions" hidden>
+        <p class="actions">
+          <button type="button" id="see">See what’s stored</button>
+          <button type="button" id="delete">Delete my data</button>
+        </p>
+        <p class="actions" id="confirm-delete" hidden>
+          <button type="button" id="delete-yes" class="button-primary">Yes, delete it</button>
+          <button type="button" id="delete-no">Keep it</button>
+        </p>
+      </div>
+      <div id="key-entry" hidden>
+        <div class="field">
+          <label for="saved-key">Have a saved delete key? Enter it to see or delete that snapshot.</label>
+          <input type="text" id="saved-key" autocomplete="off" spellcheck="false" />
+        </div>
+        <p><button type="button" id="use-key">Use this key</button></p>
+      </div>
+      <p id="mine-status" class="status" role="status"></p>
+      <pre id="stored" role="region" aria-label="Stored snapshot" tabindex="0" translate="no" hidden></pre>
+      <p class="small muted">
+        More in <a href="/privacy/">privacy</a>. Snapshots expire after 120 days without a new share.
+      </p>
+    </section>
+  </div>
+</Base>
+
+<script>
+  import '../../scripts/try/main';
+</script>

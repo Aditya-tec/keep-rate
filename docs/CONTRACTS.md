@@ -45,6 +45,7 @@ Fixed by the lead agent so parallel workers agree. Change only with a note in th
 | `monitor` | `KR_ENV`, `GITHUB_TOKEN`, `GITHUB_REPOSITORY`, optional `CF_TOKEN_ANALYTICS` | opens/updates/closes `ops` issues |
 | `surface` | `GITHUB_TOKEN`, `GITHUB_REPOSITORY` | `jobs/out/operator-review.json` (counts only, the sole uploaded file); opens/updates `ops` issues for canonical changes and publish warnings |
 | `weekly-export` | D1 env | `data/aggregates/<ISO-week>.csv`, `data/moderation-log.md` |
+| `weekly-report` | `KR_ENV` (or `--fixture`); no token | `reports/<ISO-week>.md`, `reports/<ISO-week>/*.png`, from the live signed data |
 | `keys:generate` | — | `~/keeprate-secrets/` (0700) + prints public JSON |
 | `admin:moderate`, `admin:pause` | local owner only | see spec 8.6 |
 

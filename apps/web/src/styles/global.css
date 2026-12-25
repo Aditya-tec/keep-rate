@@ -441,10 +441,153 @@ progress::-moz-progress-bar {
   display: block;
   width: 100%;
   max-width: 28rem;
-  height: 3rem;
+  height: auto;
+}
+
+.spark-line {
   fill: none;
   stroke: var(--point);
   stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.spark-dot {
+  fill: var(--point);
+}
+
+/* Stars vs kept: server-rendered SVG, coloured here so that dark mode is its own choice of colours. */
+.chart {
+  margin: 1.25rem 0;
+}
+
+.chart-scroll {
+  overflow-x: auto;
+}
+
+.scatter {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.scatter-full {
+  min-width: 38rem;
+  max-width: 48rem;
+}
+
+.scatter-teaser {
+  max-width: 30rem;
+}
+
+.chart-surface {
+  fill: var(--surface);
+}
+
+.chart-grid {
+  stroke: var(--line);
+  stroke-width: 1;
+}
+
+.chart-tick {
+  fill: var(--muted);
+  font-size: 13px;
+}
+
+.scatter-teaser .chart-tick {
+  font-size: 12px;
+}
+
+.chart-whisker {
+  stroke: var(--muted);
+  stroke-width: 1.5;
+  stroke-opacity: 0.7;
+}
+
+.chart-point {
+  fill: var(--point);
+  stroke: var(--surface);
+  stroke-width: 2;
+}
+
+/* A halo in the surface colour keeps a name readable where it crosses a line. */
+.chart-label {
+  fill: var(--text);
+  stroke: var(--surface);
+  stroke-width: 3px;
+  paint-order: stroke;
+  font-size: 13px;
+}
+
+summary {
+  cursor: pointer;
+  padding: 0.4rem 0;
+}
+
+/* Unlocking: installs counted so far */
+.unlock-meter {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.unlock-meter .num {
+  min-width: 7.5rem;
+  text-align: left;
+}
+
+/* Compare with a friend */
+input[type="number"] {
+  width: 100%;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--muted);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+}
+
+.number-fields {
+  display: grid;
+  gap: 0 1rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  align-items: end;
+  margin: 0 0 1rem;
+  padding: 0 0.85rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+.form-error {
+  font-weight: 600;
+}
+
+.form-error:empty {
+  margin: 0;
+}
+
+.compare-cards {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+}
+
+.compare-cards h3 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+.compare-cards p {
+  margin: 0.25rem 0;
+}
+
+.compare-cards dt {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.compare-cards dd {
+  margin: 0 0 0.35rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
 }
 
 .big {

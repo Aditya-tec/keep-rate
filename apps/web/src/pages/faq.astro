@@ -25,6 +25,15 @@ import Base from '../layouts/Base.astro';
     never their names.
   </p>
 
+  <h2 id="browser">Can I try it without installing anything?</h2>
+  <p>
+    Yes: <a href="/try/">try it in your browser</a>. You choose your <code>~/.claude</code> folder and the page reads it
+    where it is; nothing is uploaded. It does not see skills inside project folders, and because browsers skip linked
+    folders you also choose <code>~/.agents</code> if you install skills with <code>npx skills add</code>. Skills found
+    only there are marked, and are not shared unless you say Claude Code has them too. The command line is the more exact
+    of the two.
+  </p>
+
   <h2 id="keep-rate">What is keep rate?</h2>
   <p>
     The share of eligible installs (14 days or older) that used a skill at least once in the last 30 days. See the
@@ -52,12 +61,16 @@ import Base from '../layouts/Base.astro';
   </p>
 
   <h2 id="delete">How do I delete what I shared?</h2>
-  <p>Run <code>npx keeprate-cli forget</code>.</p>
+  <p>
+    Run <code>npx keeprate-cli forget</code>. If you shared from the <a href="/try/">browser page</a>, open it and use
+    “Delete my data”, or enter your saved delete key there.
+  </p>
 
   <h2 id="lost-identity">What if I lose my identity file?</h2>
   <p>
     Then nobody can prove the old snapshot is yours, so you can no longer update or delete it. It expires on its own
-    after {RETENTION_DAYS} days without a refresh.
+    after {RETENTION_DAYS} days without a refresh. The same is true of a delete key from the browser page that you did not
+    save and whose browser storage was cleared.
   </p>
 
   <h2 id="badge">Why does my skill have no badge or percentage?</h2>

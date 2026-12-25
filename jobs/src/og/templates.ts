@@ -15,10 +15,10 @@ export const WIDTH = 1200;
 export const HEIGHT = 630;
 export const FONT_FAMILY = 'KeepRate Mono';
 
-const PAPER = '#faf7f0';
-const INK = '#111111';
-const MUTED = '#5c5a55';
-const GREEN = '#0f7b3e';
+export const PAPER = '#faf7f0';
+export const INK = '#111111';
+export const MUTED = '#5c5a55';
+export const GREEN = '#0f7b3e';
 const RED = '#c62828';
 
 export interface OgNode {
@@ -28,12 +28,12 @@ export interface OgNode {
 
 type Style = Record<string, string | number>;
 
-const box = (style: Style, ...children: OgNode[]): OgNode => ({
+export const box = (style: Style, ...children: OgNode[]): OgNode => ({
   type: 'div',
   props: { style: { display: 'flex', ...style }, children },
 });
 
-const text = (content: string, style: Style = {}): OgNode => ({
+export const text = (content: string, style: Style = {}): OgNode => ({
   type: 'div',
   props: { style: { display: 'flex', whiteSpace: 'pre', ...style }, children: content },
 });
@@ -41,12 +41,12 @@ const text = (content: string, style: Style = {}): OgNode => ({
 const column = (style: Style, ...children: OgNode[]): OgNode =>
   box({ flexDirection: 'column', ...style }, ...children);
 
-function image(svg: string, width: number, height: number): OgNode {
+export function image(svg: string, width: number, height: number): OgNode {
   const src = `data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}`;
   return { type: 'img', props: { src, width, height, style: { width, height } } };
 }
 
-const svg = (width: number, height: number, body: string): string =>
+export const svg = (width: number, height: number, body: string): string =>
   `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">${body}</svg>`;
 
 /** Only what the bundled font can draw; anything else would render as an empty box. */
@@ -88,7 +88,7 @@ function tear(): OgNode {
   return image(svg(WIDTH, 18, `<polygon points="${points}" fill="${INK}"/>`), WIDTH, 18);
 }
 
-function paper(host: string, seed: string, ...body: OgNode[]): OgNode {
+export function paper(host: string, seed: string, ...body: OgNode[]): OgNode {
   return column(
     { width: WIDTH, height: HEIGHT, backgroundColor: PAPER, color: INK, fontFamily: FONT_FAMILY },
     column(

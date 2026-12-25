@@ -3,7 +3,7 @@
 import { type Catalog, type CatalogEntry, skillsSignature, slugForIdSync } from '@keeprate/protocol';
 import { FIXTURE_NOW } from '../sitedata/fixture-catalog';
 import { makeRng, randInt, shuffle } from '../sitedata/prng';
-import { computeAggregate, quarterOf } from './compute';
+import { computeAggregate, isoWeek, quarterOf } from './compute';
 import { loadAggregateRows, loadModeration } from './queries';
 import { insertSnapshots, openMemoryDb, type SnapshotInsert, sqliteQuery } from './sqlite';
 import type { AggregateOutput, AggregateRows, ModerationRow } from './types';
@@ -147,6 +147,33 @@ async function fixtureInstalls(catalog: Catalog): Promise<SnapshotInsert[]> {
   return installs;
 }
 
+/** Past weekly snapshots are kept for this many weeks in the fixture. */
+const HISTORY_WEEKS = 8;
+
+/**
+ * Synthetic `aggregates_weekly` rows for the trend sparklines: per published skill a random walk backwards
+ * from this week's rate, so that the line ends where it really is. Every seventh skill has a single past
+ * week, too few for a trend. Its own seed leaves the installs as they were.
+ */
+function fixtureHistory(
+  catalog: Catalog,
+  current: readonly { skill_id: string; n: number; kept: number }[],
+): { skill: string; week: string; n: number; kept: number }[] {
+  const rng = makeRng(31);
+  const now = new Map(current.map((row) => [row.skill_id, row]));
+  return fixtureRoles(catalog).published.flatMap((skill, i) => {
+    const row = now.get(skill);
+    if (!row || row.n === 0) return [];
+    let keep = row.kept / row.n;
+    return Array.from({ length: i % 7 === 3 ? 1 : HISTORY_WEEKS }, (_, k) => {
+      keep = Math.min(0.97, Math.max(0.03, keep + (rng() - 0.5) * 0.1));
+      const n = randInt(rng, 30, 90);
+      const week = isoWeek(new Date(`${day(-7 * (k + 1))}T00:00:00Z`));
+      return { skill, week, n, kept: Math.round(n * keep) };
+    });
+  });
+}
+
 export async function fixtureAggregateInput(
   catalog: Catalog,
 ): Promise<{ rows: AggregateRows; moderation: ModerationRow[] }> {
@@ -169,6 +196,11 @@ export async function fixtureAggregateInput(
 
     const query = sqliteQuery(db);
     const moderation = await loadModeration(query);
+    const current = await loadAggregateRows(query, day(0), moderation);
+    const week = db.prepare(
+      'INSERT INTO aggregates_weekly (iso_week, skill_id, n, kept) VALUES (?, ?, ?, ?)',
+    );
+    for (const row of fixtureHistory(catalog, current.skills)) week.run(row.week, row.skill, row.n, row.kept);
     const rows = await loadAggregateRows(query, day(0), moderation);
     return { rows, moderation };
   } finally {

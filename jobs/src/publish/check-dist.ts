@@ -1,5 +1,6 @@
 // pnpm check-dist: spec 8.2 step 9 on apps/web/dist. Fails on anything that would route pages through a
-// Worker (SR-31), on file and size budgets, and on inline scripts or styles in built HTML (SR-17).
+// Worker (SR-31), on file and size budgets, on inline scripts or styles in built HTML and on a build without
+// its security headers (SR-17).
 // Above 15,000 files it only warns (ADR-022): `sitedata` leaves the newest badges out to stay under that, so
 // that a flood of badges cannot stop publishing. The hard limit stays.
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
@@ -201,6 +202,48 @@ export function countProblems(files: number, badges: number): { errors: string[]
   return { errors, warnings };
 }
 
+/** The Content-Security-Policy lines of the rule for exactly `path` in a _headers file. */
+function policyFor(headers: string, path: string): string {
+  const policies: string[] = [];
+  let inside = false;
+  for (const line of headers.split(/\r?\n/)) {
+    if (/^\s/.test(line)) {
+      const [name = '', ...value] = line.trim().split(':');
+      if (inside && name.toLowerCase() === 'content-security-policy') policies.push(value.join(':'));
+    } else if (line !== '' && !line.startsWith('#')) {
+      inside = line.trim() === path;
+    }
+  }
+  return policies.join(',');
+}
+
+/**
+ * Cloudflare serves a build without `_headers`, or with a rule that matches nothing, without a word. `/try/`
+ * also needs its own two rules, the second of which goes by the name of the built worker.
+ */
+function headerProblems(dist: string, paths: readonly string[]): string[] {
+  const file = join(dist, '_headers');
+  if (!existsSync(file)) return ['SR-17: _headers is missing: no page would have a Content-Security-Policy'];
+  const headers = readFileSync(file, 'utf8');
+  const problems: string[] = [];
+  const require = (path: string, directive: string) => {
+    if (!policyFor(headers, path).includes(directive)) {
+      problems.push(`SR-17: _headers: ${path} has no Content-Security-Policy with ${directive}`);
+    }
+  };
+  require('/*', "default-src 'none'");
+  if (paths.includes('try/index.html')) {
+    require('/try/*', "require-trusted-types-for 'script'");
+    require('/_astro/scan.worker*', "default-src 'none'");
+    if (!paths.some((path) => path.startsWith('_astro/scan.worker'))) {
+      problems.push(
+        'SR-17: no built file matches /_astro/scan.worker*: the worker would have no rule of its own',
+      );
+    }
+  }
+  return problems;
+}
+
 export function checkDist(dist: string): DistReport {
   const report: DistReport = {
     errors: [],
@@ -219,6 +262,7 @@ export function checkDist(dist: string): DistReport {
   if (existsSync(join(dirname(dist), 'functions'))) report.errors.push('SR-31: apps/web/functions/ exists');
 
   let catalog = false;
+  const paths: string[] = [];
   for (const { path, directory } of walk(dist)) {
     const name = path.slice(path.lastIndexOf('/') + 1).toLowerCase();
     // Nested "functions" folders are legitimate: a repository may be called that.
@@ -230,6 +274,7 @@ export function checkDist(dist: string): DistReport {
       report.errors.push(`SR-31: ${path} must not be uploaded`);
     }
     if (directory) continue;
+    paths.push(path);
     const { size } = statSync(join(dist, path));
     report.files += 1;
     report.bytes += size;
@@ -248,6 +293,7 @@ export function checkDist(dist: string): DistReport {
   }
   if (!catalog) report.errors.push(`${CATALOG} is missing`);
   if (report.html === 0) report.errors.push('no HTML files in dist');
+  report.errors.push(...headerProblems(dist, paths));
   const counted = countProblems(report.files, report.badges);
   report.errors.push(...counted.errors);
   report.warnings.push(...counted.warnings);

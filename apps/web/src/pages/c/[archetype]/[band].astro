@@ -2,6 +2,7 @@
 import { ARCHETYPES, type ArchetypeKey, bandRangeLabel, type Band, reachablePairs } from '@keeprate/protocol';
 import ArchetypeArt from '../../../components/ArchetypeArt.astro';
 import CommandBox from '../../../components/CommandBox.astro';
+import CompareForm from '../../../components/CompareForm.astro';
 import Base from '../../../layouts/Base.astro';
 import { ARCHETYPE_LINES } from '../../../lib/archetype-copy';
 
@@ -34,6 +35,8 @@ const summary = range === undefined ? `${label} · a fresh setup` : `${label} ·
     <p id="contributor"></p>
     <p class="small muted">Numbers as shared by its owner. Tokens per turn are an estimate.</p>
   </section>
+
+  <CompareForm archetype={archetype} band={band} />
 
   <h2>Get your receipt</h2>
   <p>Runs on your machine. Nothing is uploaded unless you choose to contribute.</p>

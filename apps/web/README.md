@@ -43,6 +43,28 @@ deployed site is tested as served.
   date when that check asks.
 - `/methodology/` renders `docs/METHODOLOGY.md`.
 
+## Browser mode (`/try/`, spec 9.6, ADR-026)
+
+`src/pages/try/index.astro` and `src/scripts/try/`:
+
+| File | What it does |
+|---|---|
+| `upload.ts` | Which picked files core may see and where they sit in a made-up home; stands `~/.agents` skills in for the links browsers skip. Those are marked, and shared only if the user ticks the box on the consent screen |
+| `fs-browser.ts` | core's `FileSystem` over those files: streamed lines split on bytes, 16 MB line cap, four files at a time |
+| `analysis.ts`, `scan.worker.ts` | `analyze`, matching, the payload and the proof of work, in a Web Worker |
+| `signed-data.ts`, `submit.ts`, `api.ts`, `identity.ts` | Sharing: signed public data with rollback protection, the exact bytes, the three API calls, the key in `localStorage` |
+| `main.ts`, `render-report.ts`, `share-ui.ts` | The page. Text goes in with `textContent` only |
+
+`/try/` requires Trusted Types and its worker script has `default-src 'none'` (and `script-src`, `connect-src`,
+`worker-src`, `font-src` `'none'`: see `jobs/src/publish/headers.ts`), so the worker must stay one file without
+imports. The second rule matches the worker's file name, `scan.worker-*.js`; `e2e/try.spec.ts` and
+`jobs check-dist` check that it applies. The JavaScript budget, worker included, is 150 KB. Sharing needs the real API origin in
+`config/origins.json`; until then the page shows the payload and offers no send button.
+
+Tests: `test/try-*.test.ts` (including the same testkit homes through this code and through core's Node
+adapter) and `e2e/try.spec.ts` (Chromium: Firefox follows linked folders and Playwright's WebKit for Windows
+cannot read all files of a picked folder).
+
 ## Rules
 
 - Catalog strings are untrusted. Use Astro's `{expression}` escaping or DOM `textContent`; never `set:html`

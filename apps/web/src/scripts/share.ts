@@ -2,8 +2,10 @@
 import { parseShareQuery } from '@keeprate/protocol';
 import { byId, el } from '../lib/dom';
 import { formatInt, formatPercent } from '../lib/format';
+import { initCompare } from './compare';
 
-const numbers = parseShareQuery(new URLSearchParams(location.search));
+const query = new URLSearchParams(location.search);
+const numbers = parseShareQuery(query);
 if (numbers) {
   const { i, e, u, t, f } = numbers;
   const cards: [string, string][] = [
@@ -26,4 +28,5 @@ if (numbers) {
     byId('contributor').textContent = `${f <= 1000 ? 'Founding contributor' : 'Contributor'} #${f}`;
   }
   byId('numbers').hidden = false;
+  initCompare(numbers, query.get('vs'));
 }

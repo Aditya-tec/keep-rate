@@ -23,3 +23,4 @@ apps/web/public/badge/
 apps/web/public/shields/
 apps/web/public/og/
 apps/web/public/_headers
+.lighthouseci/

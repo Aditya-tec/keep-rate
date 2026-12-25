@@ -1,0 +1,53 @@
+---
+// A static sparkline with the same weeks in words and as a table.
+import { formatInt, formatPercent } from '../lib/format';
+import { SPARK, type Sparkline } from '../lib/sparkline';
+
+interface Props {
+  spark: Sparkline;
+}
+
+const { spark } = Astro.props;
+---
+
+<svg
+  class="sparkline"
+  viewBox={`0 0 ${SPARK.width} ${SPARK.height}`}
+  role="img"
+  aria-labelledby="spark-title spark-desc"
+>
+  <title id="spark-title">Weekly keep rate, on a scale of 0 to 100%</title>
+  <desc id="spark-desc">{spark.summary}</desc>
+  <line class="chart-grid" x1="0" x2={SPARK.width} y1={SPARK.pad} y2={SPARK.pad}></line>
+  <line class="chart-grid" x1="0" x2={SPARK.width} y1={SPARK.height / 2} y2={SPARK.height / 2}></line>
+  <line class="chart-grid" x1="0" x2={SPARK.width} y1={SPARK.height - SPARK.pad} y2={SPARK.height - SPARK.pad}
+  ></line>
+  {spark.lines.map((points) => <polyline class="spark-line" points={points} />)}
+  {spark.lone.map((point) => <circle class="spark-dot" cx={point.x} cy={point.y} r="2.5" />)}
+  <circle class="spark-dot" cx={spark.last.x} cy={spark.last.y} r="4"></circle>
+</svg>
+<p class="small muted">{spark.summary} Scale 0 to 100%.</p>
+<details>
+  <summary>Weekly numbers</summary>
+  <table>
+    <caption>Published keep rate by week</caption>
+    <thead>
+      <tr>
+        <th scope="col">Week</th>
+        <th scope="col" class="num">Keep rate</th>
+        <th scope="col" class="num">n</th>
+      </tr>
+    </thead>
+    <tbody>
+      {
+        spark.weeks.map((week) => (
+          <tr>
+            <th scope="row">{week.week}</th>
+            <td class="num">{formatPercent(week.keep)}</td>
+            <td class="num">{formatInt(week.n)}</td>
+          </tr>
+        ))
+      }
+    </tbody>
+  </table>
+</details>

@@ -1,0 +1,144 @@
+---
+// Stars vs kept (spec 9.1, P1): a static SVG drawn from the geometry `jobs sitedata` wrote, with the same
+// data as a table. No JavaScript. Ranked skills only. Names are untrusted: text nodes only.
+import type { ScatterData, SkillPublicStats } from '@keeprate/protocol';
+import { formatInt, formatPercent } from '../lib/format';
+import SkillLink from './SkillLink.astro';
+
+/** Fewer dots than this is not a picture worth drawing. */
+export const MIN_POINTS = 3;
+
+interface Props {
+  data: ScatterData;
+  variant: 'full' | 'teaser';
+}
+
+const { data, variant } = Astro.props;
+const full = variant === 'full';
+const plot = full ? data.full : data.teaser;
+const { area } = plot;
+const id = `scatter-${variant}`;
+
+const percent = (value: number | undefined) => formatPercent(value ?? 0);
+const interval = (s: SkillPublicStats) => `${percent(s.wilsonLower)}–${percent(s.wilsonUpper)}`;
+const gapText = (value = 0) => `${value > 0 ? '+' : ''}${value}`;
+const pointText = (s: SkillPublicStats) =>
+  `${s.name}: keep rate ${percent(s.keep)}, 95% interval ${interval(s)}, n ${formatInt(s.n ?? 0)}, ` +
+  `${formatInt(s.stars)} stars`;
+const byGap = [...data.skills].sort((a, b) => (b.gap ?? 0) - (a.gap ?? 0));
+const named = (s: SkillPublicStats | undefined) =>
+  s ? `${s.name}, #${s.keepRank} by keep rate and #${s.starsRank} by stars` : '';
+const summary = [
+  `${data.skills.length} ranked skills.`,
+  'Across: GitHub stars, log scale. Up: keep rate, lower bound of the 95% interval.',
+  (byGap[0]?.gap ?? 0) > 0 ? `Furthest kept above its stars: ${named(byGap[0])}.` : '',
+  (byGap.at(-1)?.gap ?? 0) < 0 ? `Furthest starred above its keep rate: ${named(byGap.at(-1))}.` : '',
+]
+  .filter(Boolean)
+  .join(' ');
+---
+
+{
+  data.skills.length >= MIN_POINTS && (
+    <figure class="chart">
+      <div
+        class={full ? 'chart-scroll' : undefined}
+        role={full ? 'region' : undefined}
+        aria-label={full ? 'Stars vs kept scatter chart' : undefined}
+        tabindex={full ? '0' : undefined}
+      >
+        <svg
+          class={`scatter scatter-${variant}`}
+          viewBox={`0 0 ${plot.width} ${plot.height}`}
+          role="img"
+          aria-labelledby={`${id}-title ${id}-desc`}
+        >
+          <title id={`${id}-title`}>GitHub stars against keep rate</title>
+          <desc id={`${id}-desc`}>{summary}</desc>
+          <rect class="chart-surface" x="0" y="0" width={plot.width} height={plot.height} rx="8" />
+          {plot.yTicks.map((tick) => (
+            <g>
+              <line class="chart-grid" x1={area.x0} x2={area.x1} y1={tick.y} y2={tick.y} />
+              <text class="chart-tick" x={area.x0 - 8} y={tick.y + 4} text-anchor="end">
+                {tick.label}
+              </text>
+            </g>
+          ))}
+          {plot.xTicks.map((tick) => (
+            <g>
+              <line class="chart-grid" x1={tick.x} x2={tick.x} y1={area.y0} y2={area.y1} />
+              <text class="chart-tick" x={tick.x} y={area.y1 + 17} text-anchor="middle">
+                {tick.label}
+              </text>
+            </g>
+          ))}
+          <text class="chart-tick" x={(area.x0 + area.x1) / 2} y={plot.height - 8} text-anchor="middle">
+            GitHub stars (log scale)
+          </text>
+          <text
+            class="chart-tick"
+            transform={`translate(13 ${(area.y0 + area.y1) / 2}) rotate(-90)`}
+            text-anchor="middle"
+          >
+            Keep rate, lower bound
+          </text>
+          {plot.points.map((point) => (
+            <line class="chart-whisker" x1={point.x} x2={point.x} y1={point.y} y2={point.top} />
+          ))}
+          {plot.points.map((point, i) => (
+            <circle class="chart-point" cx={point.x} cy={point.y} r="4.5">
+              <title>{pointText(data.skills[i] as SkillPublicStats)}</title>
+            </circle>
+          ))}
+          {plot.labels.map((label) => (
+            <text class="chart-label" x={label.x} y={label.y} text-anchor={label.anchor}>
+              {label.text}
+            </text>
+          ))}
+        </svg>
+      </div>
+      <figcaption>
+        Each dot is a ranked skill at the lower bound of its 95% interval, which is what ranks it. The line above
+        reaches the upper bound.
+        {data.ranked > data.skills.length &&
+          ` Showing the ${formatInt(data.skills.length)} of ${formatInt(data.ranked)} ranked skills with the most installs.`}
+      </figcaption>
+      {full && (
+        <details>
+          <summary>Chart data as a table</summary>
+          <div class="table-wrap" role="region" aria-label="Stars vs kept chart data" tabindex="0">
+            <table>
+              <caption>Ranked skills in the chart, by keep rank</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Skill</th>
+                  <th scope="col" class="num">Stars</th>
+                  <th scope="col" class="num">Lower bound</th>
+                  <th scope="col" class="num">Keep rate</th>
+                  <th scope="col" class="num">95% interval</th>
+                  <th scope="col" class="num">n</th>
+                  <th scope="col" class="num">Gap</th>
+                </tr>
+              </thead>
+              <tbody>
+                {data.skills.map((skill) => (
+                  <tr>
+                    <th scope="row">
+                      <SkillLink skill={skill} />
+                    </th>
+                    <td class="num">{formatInt(skill.stars)}</td>
+                    <td class="num">{percent(skill.wilsonLower)}</td>
+                    <td class="num">{percent(skill.keep)}</td>
+                    <td class="num">{interval(skill)}</td>
+                    <td class="num">{formatInt(skill.n ?? 0)}</td>
+                    <td class="num">{gapText(skill.gap)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </details>
+      )}
+    </figure>
+  )
+}

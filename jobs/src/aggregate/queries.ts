@@ -24,12 +24,14 @@ import {
   NET_CAP_MIN,
   PREVIOUS_MAX_AGE_DAYS,
   planExclusions,
+  TREND_WEEKS,
 } from './compute';
 import type {
   AggregateOutput,
   AggregateRows,
   BadgeRow,
   ClusterRow,
+  HistoryRow,
   InstallRow,
   ModerationRow,
   PreviousRow,
@@ -164,6 +166,12 @@ WHERE iso_week >= ?1
 GROUP BY skill_id
 ORDER BY skill_id`;
 
+// Published weeks only: aggregates_weekly never holds anything else.
+export const HISTORY_SQL = `SELECT skill_id, iso_week, n, kept
+FROM aggregates_weekly
+WHERE iso_week >= ?1
+ORDER BY skill_id, iso_week`;
+
 export function loadModeration(query: QueryFn): Promise<ModerationRow[]> {
   return query<ModerationRow>(MODERATION_SQL);
 }
@@ -183,7 +191,9 @@ export async function loadAggregateRows(
   const badgesEver = await query<BadgeRow>(BADGES_SQL);
   const oldest = new Date(Date.parse(`${today}T00:00:00Z`) - PREVIOUS_MAX_AGE_DAYS * 86_400_000);
   const previous = await query<PreviousRow>(PREVIOUS_SQL, [isoWeek(oldest)]);
-  return { skills, clusters, installs, contributors: counter[0]?.value ?? 0, badgesEver, previous };
+  const firstTrendDay = new Date(Date.parse(`${today}T00:00:00Z`) - (TREND_WEEKS - 1) * 7 * 86_400_000);
+  const history = await query<HistoryRow>(HISTORY_SQL, [isoWeek(firstTrendDay)]);
+  return { skills, clusters, installs, contributors: counter[0]?.value ?? 0, badgesEver, previous, history };
 }
 
 /** Rows per write statement: D1 limits a bound value to about 1 MB. */
