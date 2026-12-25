@@ -312,6 +312,12 @@ input[type="checkbox"] {
   vertical-align: text-bottom;
 }
 
+/* WebKit makes a file input as wide as some thirty characters of its font: too wide for a small screen. */
+input[type="file"] {
+  min-width: 0;
+  max-width: 100%;
+}
+
 .field {
   margin: 1rem 0;
 }
