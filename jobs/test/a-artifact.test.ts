@@ -11,6 +11,7 @@ import { type ArtifactCheck, main } from '../src/catalog/verify-artifact';
 import { REPO_ROOT } from '../src/lib/paths';
 import {
   catalogFiles,
+  FIXTURE_NOW,
   fakeFetch,
   type Handler,
   noSleep,
@@ -56,6 +57,7 @@ async function verify(dir: string, site: Handler, env: Record<string, string> = 
     publicKeysFile: publicKeysFile(),
     fetchImpl: fakeFetch(site).fetchImpl,
     sleep: noSleep,
+    now: FIXTURE_NOW,
   });
   log.mockRestore();
   error.mockRestore();

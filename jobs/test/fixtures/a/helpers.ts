@@ -113,6 +113,9 @@ export function githubHandler(world: World): Handler {
 
 export const keys = testKeys();
 
+/** The clock of the signed fixtures. Whatever verifies them gets this as `now`, never the machine's clock. */
+export const FIXTURE_NOW = new Date('2026-12-24T00:00:00.000Z');
+
 /** A directory of signed data files, as `sign` leaves it in dist/data/v1. */
 export async function signedData(
   files: Record<string, string | Uint8Array>,
@@ -120,7 +123,7 @@ export async function signedData(
 ): Promise<string> {
   const env = options.env ?? 'production';
   const dir = writeAll(tempDir(), files);
-  const generatedAt = options.generatedAt ?? new Date().toISOString();
+  const generatedAt = options.generatedAt ?? FIXTURE_NOW.toISOString();
   await signData({
     dataDir: dir,
     env,

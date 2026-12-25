@@ -44,6 +44,7 @@ export interface FetchLiveDeps {
   originsFile?: string;
   fetchImpl?: typeof fetch;
   sleep?: LiveOptions['sleep'];
+  now?: Date;
   warn?: (message: string) => void;
 }
 
@@ -59,6 +60,7 @@ export async function main(
     publicKeys: loadPublicKeys(deps.publicKeysFile),
     fetchImpl: deps.fetchImpl,
     sleep: deps.sleep,
+    now: deps.now,
   });
   const outDir = deps.outDir ?? CATALOG_OUT_DIR;
   const details: CatalogDetails = { schema: 1, generatedAt: live.catalog.generatedAt, entries: {} };

@@ -19,6 +19,7 @@ import { emptyState, loadState, parserStamp, saveState } from '../src/catalog/st
 import type { CatalogDetails, CrawledRepo, RepoRole } from '../src/catalog/types';
 import {
   catalogFiles,
+  FIXTURE_NOW,
   fakeFetch,
   fixturePath,
   githubHandler,
@@ -84,6 +85,7 @@ function run(
       blocklistFile: fixturePath('blocklist.yaml'),
       originsFile: originsFile(),
       publicKeysFile: options.keysFile ?? publicKeysFile(),
+      now: FIXTURE_NOW,
       log: () => {},
     },
   );

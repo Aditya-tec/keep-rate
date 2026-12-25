@@ -30,6 +30,7 @@ export interface VerifyLiveDeps {
   originsFile?: string;
   fetchImpl?: typeof fetch;
   sleep?: LiveOptions['sleep'];
+  now?: Date;
 }
 
 export async function main(
@@ -44,6 +45,7 @@ export async function main(
     publicKeys: loadPublicKeys(deps.publicKeysFile),
     fetchImpl: deps.fetchImpl,
     sleep: deps.sleep,
+    now: deps.now,
     expectGeneratedAt: env.EXPECT_GENERATED_AT,
   });
   console.log(`live data verified: ${result.generatedAt} signed by ${result.keyId}`);

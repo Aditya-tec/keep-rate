@@ -149,12 +149,15 @@ describe('skill folders', () => {
       [`${P}/${name}/SKILL.md`]: { content: skillMd(name), ...times },
     });
     const { analysis } = await run({
+      // What APFS reports once an older mtime is set: both times are the same moment.
+      ...skill('backdated', { birthtimeMs: daysAgo(40), mtimeMs: daysAgo(40) }),
       ...skill('born', { birthtimeMs: daysAgo(30), mtimeMs: daysAgo(1) }),
       ...skill('copied', { birthtimeMs: daysAgo(0), mtimeMs: daysAgo(40) }),
       ...skill('epoch', { birthtimeMs: 0, mtimeMs: daysAgo(40) }),
       ...skill('unknown', { mtimeMs: 0 }),
     });
     expect(analysis.skills.map((s) => [s.name, s.installedAtMethod, s.eligible])).toEqual([
+      ['backdated', 'mtime', true],
       ['born', 'birthtime', true],
       ['copied', 'mtime', true],
       ['epoch', 'mtime', true],

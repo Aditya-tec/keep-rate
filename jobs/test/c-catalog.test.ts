@@ -15,6 +15,7 @@ import { sanitizeDescription } from '../src/catalog/sanitize';
 import type { CrawledRepo, PluginRef, RepoRole } from '../src/catalog/types';
 import { sanitizeDescription as sanitizePageDescription } from '../src/sitedata/text';
 import {
+  FIXTURE_NOW,
   fakeFetch,
   githubHandler,
   type Handler,
@@ -29,7 +30,8 @@ import {
   writeAll,
 } from './fixtures/a/helpers';
 
-const WHEN = '2026-12-24T00:00:00.000Z';
+// The signed live data of these tests carries the same time.
+const WHEN = FIXTURE_NOW.toISOString();
 const NAME = 'frontend-design';
 const DESC = 'Create distinctive, production-grade frontend interfaces.';
 
@@ -358,17 +360,27 @@ describe('M2: a long run of combining marks costs little', () => {
   // Alternating combining classes is what makes canonical reordering quadratic.
   const hostile = `a${'\u0316\u0301'.repeat(16_000)}`;
 
-  it.each([
-    ['catalog', sanitizeDescription],
-    ['site', sanitizePageDescription],
-  ])('sanitises a 32K-mark description in under 100 ms (%s)', (_, sanitise) => {
-    // Also with an invisible character in the middle, which joins two runs once removed.
+  const elapsed = <T>(work: () => T) => {
+    const started = performance.now();
+    const result = work();
+    return { result, ms: performance.now() - started };
+  };
+
+  it('sanitises a 32K-mark description far faster than an uncapped NFC', () => {
+    // Also with an invisible character in the middle, which joins two runs once removed: into `hostile`.
     const joined = `a${'\u0316\u0301'.repeat(8000)}\u200b${'\u0316\u0301'.repeat(8000)}`;
-    for (const text of [hostile, joined]) {
-      const started = performance.now();
-      const clean = sanitise(text);
-      expect(performance.now() - started).toBeLessThan(100);
-      expect(Array.from(clean).length).toBeLessThanOrEqual(4);
+    // Measured here, so that the comparison holds on a slow or instrumented machine.
+    const uncapped = elapsed(() => hostile.normalize('NFC')).ms;
+    for (const [name, sanitise] of [
+      ['catalog', sanitizeDescription],
+      ['site', sanitizePageDescription],
+    ] as const) {
+      for (const text of [hostile, joined]) {
+        const { result, ms } = elapsed(() => sanitise(text));
+        expect(ms, name).toBeLessThan(1000);
+        expect(ms * 10, name).toBeLessThan(uncapped);
+        expect(Array.from(result).length).toBeLessThanOrEqual(4);
+      }
     }
   });
 });

@@ -6,6 +6,7 @@ import { LiveError } from '../src/lib/live';
 import { verifyLive, main as verifyLiveMain } from '../src/publish/verify-live';
 import {
   catalogFiles,
+  FIXTURE_NOW,
   fakeFetch,
   type Handler,
   keys,
@@ -26,6 +27,7 @@ const options = (handler: Handler, extra: object = {}) => ({
   publicKeys: keys.publicKeys,
   fetchImpl: fakeFetch(handler).fetchImpl,
   sleep: noSleep,
+  now: FIXTURE_NOW,
   ...extra,
 });
 
@@ -40,7 +42,7 @@ const kind = async (promise: Promise<unknown>) => {
 
 describe('verify-live', () => {
   it('accepts the deployment of this run', async () => {
-    const generatedAt = new Date().toISOString();
+    const generatedAt = FIXTURE_NOW.toISOString();
     const dir = await signedData(catalogFiles(IDS), { generatedAt });
     const site = fakeFetch(siteHandler(SITE, dir));
     await expect(
@@ -105,13 +107,14 @@ describe('verify-live', () => {
   });
 
   it('runs from the environment', async () => {
-    const generatedAt = new Date().toISOString();
+    const generatedAt = FIXTURE_NOW.toISOString();
     const dir = await signedData(catalogFiles(IDS), { generatedAt });
     const log = vi.spyOn(console, 'log').mockImplementation(() => {});
     const deps = {
       originsFile: originsFile(),
       publicKeysFile: publicKeysFile(),
       fetchImpl: fakeFetch(siteHandler(SITE, dir)).fetchImpl,
+      now: FIXTURE_NOW,
     };
     await expect(verifyLiveMain({ EXPECT_GENERATED_AT: generatedAt }, deps)).resolves.toBe(0);
     log.mockRestore();
@@ -132,6 +135,7 @@ describe('catalog:fetch-live', () => {
           publicKeysFile: publicKeysFile(),
           fetchImpl: fakeFetch(siteHandler(SITE, dir)).fetchImpl,
           sleep: noSleep,
+          now: FIXTURE_NOW,
           warn: (m) => warnings.push(m),
         },
       );

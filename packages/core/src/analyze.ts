@@ -126,8 +126,10 @@ function installTime(
   }
   if (lockTime !== null) return { installedAt: lockTime, installedAtMethod: 'lock' };
   const { birthtimeMs, mtimeMs } = skill;
-  // A creation time later than the modification time means the file was copied or unpacked.
-  if (birthtimeMs !== undefined && birthtimeMs > 0 && birthtimeMs <= mtimeMs) {
+  // The creation time counts only when it is strictly earlier than the modification time. Later means the
+  // file was copied or unpacked. Equal is the same moment, reported as 'mtime' so that every OS agrees:
+  // on macOS (APFS), setting an older mtime moves the creation time back to it.
+  if (birthtimeMs !== undefined && birthtimeMs > 0 && birthtimeMs < mtimeMs) {
     return { installedAt: birthtimeMs, installedAtMethod: 'birthtime' };
   }
   if (mtimeMs > 0) return { installedAt: mtimeMs, installedAtMethod: 'mtime' };

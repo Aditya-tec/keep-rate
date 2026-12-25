@@ -8,7 +8,7 @@ import {
   SCENARIO_NAMES,
 } from '@keeprate/testkit';
 import { describe, expect, it } from 'vitest';
-import { type Analysis, analyze, type Skill, toPublicReport } from '../src';
+import { type Analysis, analyze, type FileSystem, type Skill, toPublicReport } from '../src';
 import { optionsFor } from './helpers/home';
 
 const TESTKIT_CODES: DoctorWarning[] = [
@@ -130,7 +130,28 @@ async function check(home: ClaudeHome): Promise<void> {
   expectReport(all, expected.allProjects);
 }
 
+/** The same home as macOS reports it: testkit's older mtime pulls the creation time back with it. */
+function apfs(fs: FileSystem): FileSystem {
+  return {
+    ...fs,
+    async stat(file) {
+      const stat = await fs.stat(file);
+      return { ...stat, birthtimeMs: stat.mtimeMs };
+    },
+  };
+}
+
 describe('testkit presets', () => {
+  it('matches when the creation time equals the mtime (APFS), on every OS', async () => {
+    const home = await makeClaudeHome('demo');
+    try {
+      const options = optionsFor(home);
+      expectReport(await analyze({ ...options, fs: apfs(options.fs) }), home.expected);
+    } finally {
+      await home.cleanup();
+    }
+  });
+
   it.each(SCENARIO_NAMES)('%s', async (name) => {
     const home = await makeClaudeHome(name);
     try {
