@@ -1,0 +1,84 @@
+name: weekly-report
+
+# Spec 8.6 (P1). Mondays: reports/<ISO week>.md and its chart PNGs, committed to the data branch. The owner
+# posts the draft by hand. The only input is the signed data that is live on the site, so the job needs no
+# Cloudflare token.
+on:
+  schedule:
+    - cron: '41 7 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: weekly-report
+  cancel-in-progress: false
+
+jobs:
+  report:
+    name: weekly report
+    # Scheduled once SCHEDULES_ENABLED is set (ADR-017). By hand from main only (ADR-024).
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' || vars.SCHEDULES_ENABLED == 'true')
+    environment: data-publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      # The write token stays out of .git/config and reaches git only in the push step (SR-37).
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          ignore-scripts: 'true'
+      - name: Check out the data branch
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          if git ls-remote --exit-code --heads origin data > /dev/null; then
+            git fetch --depth=1 origin data
+            git worktree add -B data "$RUNNER_TEMP/data-branch" FETCH_HEAD
+          else
+            git worktree add --orphan -b data "$RUNNER_TEMP/data-branch"
+          fi
+      - name: Write this ISO week's report once and commit it
+        id: report
+        env:
+          KR_ENV: production
+        run: |
+          set -euo pipefail
+          week=$(date -u +%G-W%V)
+          branch_dir="$RUNNER_TEMP/data-branch"
+          if [ -f "$branch_dir/reports/$week.md" ]; then
+            echo "$week already has a report"
+            exit 0
+          fi
+          pnpm --filter @keeprate/jobs run weekly-report
+          mkdir -p "$branch_dir/reports"
+          cp -R reports/. "$branch_dir/reports/"
+          cd "$branch_dir"
+          git add reports
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -m "chore(data): weekly report for $week"
+          echo "committed=true" >> "$GITHUB_OUTPUT"
+      - name: Push the data branch
+        if: steps.report.outputs.committed == 'true'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          data="$RUNNER_TEMP/data-branch"
+          push() {
+            # For this one command, and through the environment: not in argv, not in any config file.
+            GIT_CONFIG_COUNT=1 \
+            GIT_CONFIG_KEY_0="http.$GITHUB_SERVER_URL/.extraheader" \
+            GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 -w0)" \
+            git -C "$data" -c core.hooksPath=/dev/null push origin data
+          }
+          # The weekly export pushes to the same branch on Mondays. If it got there first, replay on top.
+          push || { git -C "$data" -c core.hooksPath=/dev/null pull --rebase origin data && push; }

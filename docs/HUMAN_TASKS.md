@@ -183,8 +183,16 @@ Do H-06 first: the CLI build embeds the public keys.
 
 ## H-10 Backup encryption key (P1)
 
-- [ ] On an offline machine: `age-keygen -o keeprate-backup.key`. Keep the private key in your password
-      manager. Save only the public key as the repository variable `AGE_PUBLIC_KEY`.
+The weekly backup (`backup.yml`) stays off until this is done.
+
+- [ ] Install age on your computer: `winget install FiloSottile.age`, or a release from
+      <https://github.com/FiloSottile/age/releases>.
+- [ ] Offline if you can: `age-keygen -o keeprate-backup.key`. It prints the public key (`age1…`).
+- [ ] Put the whole key file in your password manager, then delete the file. Without it no backup can be read;
+      with it anyone can read them. Never put it in GitHub, the repository or a chat.
+- [ ] `gh variable set AGE_PUBLIC_KEY --body 'age1…'` (the public key is not a secret).
+- [ ] After `DEPLOYS_ENABLED=true`: run the **backup** workflow by hand, then do the restore drill in the
+      RUNBOOK ("Backups"). It uses the `data-publish` environment (`CF_TOKEN_D1_JOBS`), so it needs no approval.
 
 ## H-11 Vanity domain (P2)
 
@@ -208,7 +216,8 @@ From `docs/RECON.md` and the spec. Record each result in RECON.md.
       on macOS too if you can. (`claude plugin validate .` passed on 2.1.220, and a headless run there with a
       stub CLI matched the three rules and refused `share --confirm`; ADR-024.)
 - [ ] How Claude Code names claude.ai synced skills.
-- [ ] Deno permission flags in the README (P1).
+- [x] Deno permission flags in the README: verified 2026-12-25 with Deno 2.9.10 (report and share on Linux,
+      report on Windows); the `ci` job "deno paranoid mode" keeps checking the report command.
 
 ## Before launch: manual security checklist (about 30 minutes, spec 11.6)
 
@@ -220,6 +229,6 @@ From `docs/RECON.md` and the spec. Record each result in RECON.md.
 
 ## Repository variables that switch automation on (ADR-017, ADR-021)
 
-- [ ] `DEPLOYS_ENABLED=true` — only AFTER H-02 (environments with required reviewers) and H-03…H-06 are done. Until then push-triggered deploys are skipped. `gh variable set DEPLOYS_ENABLED --body true`
+- [ ] `DEPLOYS_ENABLED=true` — only AFTER H-02 (environments with required reviewers) and H-03…H-06 are done. Until then push-triggered deploys, the weekly ZAP scan of staging and the database backup are skipped. `gh variable set DEPLOYS_ENABLED --body true`
 - [ ] `SCHEDULES_ENABLED=true` — at launch, after the first manual staging + production publish succeeded.
 - [ ] Optional `KR_CONFIG_JSON` — client kill switch / message for `config.json` (RUNBOOK).

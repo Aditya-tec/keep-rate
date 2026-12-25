@@ -12,7 +12,7 @@ Short form used below: `WR` means `pnpm --filter @keeprate/api exec wrangler`.
 | Site | `https://keeprate-app.pages.dev` (Pages project `keeprate-app`, Direct Upload) |
 | API | `https://keeprate-api.<CF_SUBDOMAIN>.workers.dev` |
 | Database | D1 `keeprate-prod` (staging: `keeprate-staging`) |
-| Workflows | `publish`, `catalog`, `deploy-api`, `retention`, `monitor`, `release-cli`, `ci`, `codeql`, `scorecard` |
+| Workflows | `publish`, `catalog`, `deploy-api`, `retention`, `monitor`, `release-cli`, `ci`, `codeql`, `scorecard`, `backup`, `zap`, `lighthouse`, `mutation`, `weekly-report` |
 | Alerts | GitHub issues labelled `ops` |
 | Schedules on/off | repository variable `SCHEDULES_ENABLED` |
 
@@ -138,7 +138,7 @@ The free plan resets at **00:00 UTC**. Static pages, badges and the local CLI ar
    `WR d1 time-travel restore keeprate-prod --timestamp=2026-12-30T12:00:00Z`
    (or `--bookmark=<bookmark>`). The restore overwrites the database; note the bookmark it prints so it can be
    undone.
-3. Older than that: restore the latest encrypted backup (P1, see [Backups](#backups-p1)).
+3. Older than that: restore the latest encrypted backup (see [Backups](#backups)).
 4. Re-apply deletions users asked for in the lost interval if you know of any, run `retention`, then `publish`.
 5. Unpause.
 
@@ -235,9 +235,46 @@ During:
 - After each Claude Code release: run the CLI tests against a fresh install; update fixtures and RECON if
   formats changed.
 
-## Backups (P1)
+## Backups
 
-Weekly: `WR d1 export keeprate-prod --remote --output backup.sql`, encrypt with
-`age -r "$AGE_PUBLIC_KEY"`, upload only the encrypted file (public-repository artifacts can be downloaded by
-others), keep 30 days, delete the plain file. To restore: decrypt offline with the private key and import into a
-new database with `WR d1 execute <name> --remote --file backup.sql`, then point the Worker at it.
+`backup.yml` runs every Sunday (and by hand) once `DEPLOYS_ENABLED` is `true` and `AGE_PUBLIC_KEY` is set
+(H-10). It runs unattended in the `data-publish` environment with `CF_TOKEN_D1_JOBS`, from `main` only. It
+exports `keeprate-prod` (the database pauses briefly), encrypts the dump to your age public key and keeps only
+the `.age` file, as the artifact `d1-backup`, for 30 days. Anyone can download artifacts of a public repository;
+without the private key the file is useless. wrangler's own output is kept out of the log, because it holds a
+download link to the unencrypted dump: never run that export in a public log.
+
+### Restore
+
+On your own computer, never in CI. The plain dump holds pseudonymous user data: keep it outside the repository
+and delete it afterwards.
+
+1. Download and decrypt. Save the private key from your password manager as `keeprate-backup.key` first.
+
+   ```sh
+   mkdir -p ~/keeprate-restore && cd ~/keeprate-restore
+   gh run list --repo Aditya-tec/keep-rate --workflow backup.yml --status success --limit 5
+   gh run download <run-id> --repo Aditya-tec/keep-rate --name d1-backup
+   age -d -i keeprate-backup.key -o keeprate-prod.sql keeprate-prod-*.sql.age
+   ```
+
+2. **Drill (monthly), into staging.** Staging holds only test data; this replaces it. From the repository root:
+
+   ```sh
+   tables='snapshots counters moderation aggregates_weekly badges_ever d1_migrations'
+   drop=$(printf 'DROP TABLE IF EXISTS %s; ' $tables)
+   WR d1 execute keeprate-staging --remote --env staging --yes --command "$drop"
+   WR d1 execute keeprate-staging --remote --env staging --yes --file "$HOME/keeprate-restore/keeprate-prod.sql"
+   WR d1 execute keeprate-staging --remote --env staging --command "SELECT COUNT(*) FROM snapshots"
+   ```
+
+   Then take the production data out of staging again: run the `DROP` command once more, followed by
+   `pnpm --filter @keeprate/api run migrate:staging`.
+
+3. **Production, in emergencies only** (Time Travel cannot reach back far enough, IR-6). Pause submissions.
+   Import into a **new** database rather than over the damaged one:
+   `WR d1 create keeprate-prod-restored`, then
+   `WR d1 execute keeprate-prod-restored --remote --yes --file "$HOME/keeprate-restore/keeprate-prod.sql"`.
+   Put its ID and name in `[[env.production.d1_databases]]` of `apps/api/wrangler.toml` and in the
+   `CF_D1_DATABASE_ID` variables, deploy the API, run `retention`, then `publish`. Unpause.
+4. Delete the plain dump and the key file: `rm ~/keeprate-restore/*.sql ~/keeprate-restore/keeprate-backup.key`.

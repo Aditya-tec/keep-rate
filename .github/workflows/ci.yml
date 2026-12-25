@@ -132,6 +132,22 @@ jobs:
           bun add "$tarball"
           bunx --bun keeprate --version
 
+  # Spec 6.9: the README's Deno command, with only its permissions, against a fictional home.
+  deno:
+    name: deno paranoid mode
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed # v2.0.5
+        with:
+          deno-version: 2.9.10
+      - run: pnpm --filter ./packages/cli build
+      - run: pnpm exec tsx scripts/deno-paranoid.ts
+
   api:
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -281,6 +297,7 @@ jobs:
       - unit
       - cli-matrix
       - package-managers
+      - deno
       - api
       - web
       - sr-checks

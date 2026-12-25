@@ -1,0 +1,97 @@
+name: zap
+
+# Spec 14.1: a weekly OWASP ZAP baseline (passive) scan of the STAGING site, never of production. The report is
+# a workflow artifact. Findings don't fail the run; a High alert that is not in the open ops issue yet is added
+# to it. Accepted findings are in .zap/rules.tsv, each with its reason.
+on:
+  schedule:
+    - cron: '47 4 * * 1'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: zap
+  cancel-in-progress: false
+
+jobs:
+  baseline:
+    # Staging does not exist until the first deploy (ADR-021).
+    if: github.ref == 'refs/heads/main' && vars.DEPLOYS_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Scan the staging site
+        env:
+          # ZAP 2.17.1. The digest, not the tag, decides what runs.
+          ZAP_IMAGE: ghcr.io/zaproxy/zaproxy@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c
+        run: |
+          set -euo pipefail
+          target=$(node -p "require('./config/origins.json').staging.site")
+          work="$RUNNER_TEMP/zap"
+          mkdir -p "$work"
+          cp .zap/rules.tsv "$work/"
+          chmod 777 "$work" # the container runs as its own user
+          code=0
+          docker run --rm -v "$work:/zap/wrk:rw" "$ZAP_IMAGE" zap-baseline.py \
+            -t "$target" -c rules.tsv -m 3 -J report.json -r report.html || code=$?
+          # 1: a FAIL rule matched, 2: warnings only. Anything higher means the scan itself did not run.
+          if [ "$code" -gt 2 ]; then exit "$code"; fi
+          test -s "$work/report.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: zap-report
+          path: |
+            ${{ runner.temp }}/zap/report.html
+            ${{ runner.temp }}/zap/report.json
+          if-no-files-found: ignore
+          retention-days: 30
+      - name: Find High alerts that the open ops issue does not list
+        id: high
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TITLE: ZAP baseline found High alerts
+        run: |
+          set -euo pipefail
+          alerts=$(node -e '
+            const report = JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8"));
+            const high = (report.site ?? []).flatMap((site) => site.alerts ?? []).filter((a) => a.riskcode === "3");
+            console.log([...new Set(high.map((a) => "[" + a.pluginid + "] " + a.name))].join("\n"));
+          ' "$RUNNER_TEMP/zap/report.json")
+          number=$(gh issue list --repo "$GITHUB_REPOSITORY" --label ops --state open --limit 100 \
+            --json number,title --jq 'map(select(.title == env.TITLE)) | .[0].number // empty')
+          known=''
+          if [ -n "$number" ]; then
+            known=$(gh issue view "$number" --repo "$GITHUB_REPOSITORY" --json body,comments \
+              --jq '.body, .comments[].body')
+          fi
+          new=''
+          while IFS= read -r alert; do
+            [ -n "$alert" ] || continue
+            grep -qF -- "${alert%% *}" <<< "$known" || new+="- $alert"$'\n'
+          done <<< "$alerts"
+          if [ -n "$new" ]; then
+            { echo 'new<<ALERTS'; printf '%s' "$new"; echo 'ALERTS'; } >> "$GITHUB_OUTPUT"
+          fi
+      - uses: ./.github/actions/ops-issue
+        if: steps.high.outputs.new != ''
+        with:
+          title: ZAP baseline found High alerts
+          body: |
+            New High alerts on the staging site (the report is in the run's "zap-report" artifact):
+
+            ${{ steps.high.outputs.new }}
+          github-token: ${{ github.token }}
+      - uses: ./.github/actions/ops-issue
+        if: failure()
+        with:
+          title: ZAP baseline scan failed
+          body: The weekly scan of the staging site did not run to the end.
+          github-token: ${{ github.token }}

@@ -56,24 +56,32 @@ Requires Node.js 20.11 or newer.
 
 ## Paranoid mode (Deno)
 
-Deno's permission system limits what the CLI can touch at all. Not yet tested in CI.
+[Deno](https://deno.com)'s permission system limits what the CLI can touch at all: it reads only the folders you
+name, and without `--allow-net` it cannot make a network request. CI runs the first command below against a
+fictional setup (Linux, Deno 2.9).
 
 ```sh
-# local report, zero network possible:
-deno run --allow-read=$HOME/.claude,$HOME/.claude.json,$HOME/.agents,./.claude \
-  --allow-env=HOME,USERPROFILE,APPDATA,LOCALAPPDATA,XDG_CONFIG_HOME,XDG_CACHE_HOME,CLAUDE_CONFIG_DIR,CLAUDE_CODE_PLUGIN_CACHE_DIR,NO_COLOR,FORCE_COLOR \
-  npm:keeprate-cli
+# local report: no network, no writes
+deno run --allow-read=$HOME/.claude,$HOME/.claude.json,$HOME/.agents,$HOME/.local/share/skills,./.claude \
+  --allow-env=HOME,USERPROFILE,APPDATA,LOCALAPPDATA,XDG_CONFIG_HOME,XDG_CACHE_HOME,XDG_DATA_HOME,CLAUDE_CONFIG_DIR,CLAUDE_CODE_PLUGIN_CACHE_DIR,NO_COLOR,FORCE_COLOR \
+  npm:keeprate-cli@1.0.0
 
-# share, network restricted to our two hosts:
+# share: may also write KeepRate's own two folders, and reach only our two hosts
 deno run \
-  --allow-read=$HOME/.claude,$HOME/.claude.json,$HOME/.agents,./.claude,$HOME/.config/keeprate,$HOME/.cache/keeprate \
-  --allow-env=HOME,USERPROFILE,APPDATA,LOCALAPPDATA,XDG_CONFIG_HOME,XDG_CACHE_HOME,CLAUDE_CONFIG_DIR,CLAUDE_CODE_PLUGIN_CACHE_DIR,NO_COLOR,FORCE_COLOR \
+  --allow-read=$HOME/.claude,$HOME/.claude.json,$HOME/.agents,$HOME/.local/share/skills,./.claude,$HOME/.config/keeprate,$HOME/.cache/keeprate \
+  --allow-env=HOME,USERPROFILE,APPDATA,LOCALAPPDATA,XDG_CONFIG_HOME,XDG_CACHE_HOME,XDG_DATA_HOME,CLAUDE_CONFIG_DIR,CLAUDE_CODE_PLUGIN_CACHE_DIR,NO_COLOR,FORCE_COLOR \
   --allow-write=$HOME/.config/keeprate,$HOME/.cache/keeprate \
   --allow-net=keeprate-app.pages.dev,keeprate-api.<CF_SUBDOMAIN>.workers.dev \
-  npm:keeprate-cli share
+  npm:keeprate-cli@1.0.0 share
 ```
 
 The API host is completed at the first release.
+
+- Deno itself downloads the package from npm the first time; the permissions apply to KeepRate once it runs.
+- Whatever is not allowed counts as "not there". If you use `CLAUDE_CONFIG_DIR` or managed (enterprise)
+  skills, add that folder or `/etc/claude-code` to `--allow-read`.
+- On Windows, KeepRate's own folders (the `--allow-write` paths) are `%APPDATA%\keeprate` and
+  `%LOCALAPPDATA%\keeprate`.
 
 ## Use it inside Claude Code
 

@@ -1,0 +1,59 @@
+name: lighthouse
+
+# Spec 9.5: mobile Lighthouse budgets on /, /r/ (with a fixture receipt) and /leaderboard/ of the site built
+# with fixture data. The budgets and URLs are in lighthouserc.cjs. No secrets; nothing is uploaded to a third
+# party: the reports are a workflow artifact.
+on:
+  pull_request:
+    paths:
+      - 'apps/web/**'
+      - 'jobs/**' # site data, OG images and headers
+      - 'packages/core/**'
+      - 'packages/protocol/**'
+      - 'lighthouserc.cjs'
+      - 'scripts/lighthouse-fragment.ts'
+      - '.github/workflows/lighthouse.yml'
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lighthouse-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  lighthouse:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - name: Build with fixture data (as the ci "web" job does)
+        env:
+          KR_ENV: production
+        run: |
+          set -euo pipefail
+          pnpm --filter @keeprate/jobs run sitedata --fixture
+          pnpm --filter @keeprate/jobs run og
+          pnpm --filter @keeprate/jobs run headers
+          pnpm --filter @keeprate/web run build
+      - name: Install Chromium (the version the end-to-end tests use)
+        run: pnpm --filter @keeprate/web exec playwright install --with-deps chromium
+      - name: Lighthouse budgets
+        run: |
+          set -euo pipefail
+          CHROME_PATH=$(cd apps/web && node -e "console.log(require('@playwright/test').chromium.executablePath())")
+          export CHROME_PATH
+          pnpm exec lhci autorun
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: lighthouse-reports
+          path: reports/lighthouse/
+          if-no-files-found: ignore
+          retention-days: 14
