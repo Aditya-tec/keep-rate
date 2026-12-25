@@ -231,3 +231,10 @@ ADR-001 to ADR-012 are the initial decisions from spec 3.2. Later ADRs record wh
   - The counts, and that a warning was raised, are still visible to anyone. The details need the D1 token and a local run.
   - Anyone with write access to the repository can still change the run filter; SR-36 only checks that there is one.
   - To require approval for every outside contributor's workflow run is a repository setting (`docs/HUMAN_TASKS.md`).
+
+## ADR-025: The weekly report reads the live signed site data, not D1
+
+- **Context:** Spec 14.1 lists `CF_TOKEN_D1_JOBS` for `weekly-report.yml`. That job also needs `contents: write` to push `reports/` to the `data` branch.
+- **Decision:** The report generator downloads the production site data (`stats.json`, `distribution.json`, skill shards, leaderboard data) and verifies it with the embedded public keys, like the CLI. It never queries D1, so the job with write access to the repository holds no Cloudflare token.
+- **Alternatives:** Query D1 with the jobs token (spec as written): more data, but one job would hold both a repository write token and a database token.
+- **Consequences:** The report can only show what is already public (published and ranked skills, global stats), which is also what the post drafts may claim. It cannot run until production data is published.
