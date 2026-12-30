@@ -1,6 +1,6 @@
 {
   "name": "keeprate-cli",
-  "version": "0.0.1",
+  "version": "1.0.0",
   "description": "See which installed Claude Code skills you actually use, and what the unused ones cost. Runs locally; nothing is uploaded unless you opt in.",
   "license": "MIT",
   "type": "module",
