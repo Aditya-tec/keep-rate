@@ -41,8 +41,7 @@ KR_VERSION = ""
 [[env.staging.d1_databases]]
 binding = "DB"
 database_name = "keeprate-staging"
-# Replace with the ID printed by `wrangler d1 create keeprate-staging` (human task H-04).
-database_id = "REPLACE_AFTER_H04"
+database_id = "96ac2fc0-1c33-4812-be06-466a73e463e0"
 migrations_dir = "migrations"
 
 [[env.staging.ratelimits]]
@@ -83,8 +82,7 @@ KR_VERSION = ""
 [[env.production.d1_databases]]
 binding = "DB"
 database_name = "keeprate-prod"
-# Replace with the ID printed by `wrangler d1 create keeprate-prod` (human task H-04).
-database_id = "REPLACE_AFTER_H04"
+database_id = "5a033394-a012-4f87-85d8-e65d0c439380"
 migrations_dir = "migrations"
 
 [[env.production.ratelimits]]
