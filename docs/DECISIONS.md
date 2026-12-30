@@ -270,3 +270,10 @@ ADR-001 to ADR-012 are the initial decisions from spec 3.2. Later ADRs record wh
   5. **Deno** flags of spec 6.9, verified with Deno 2.9.10 (report and share on Linux, report on Windows): `XDG_DATA_HOME` and `~/.local/share/skills` added; no `--allow-sys`, since the CLI reads `HOME` rather than asking for the home folder. The `ci` job `deno` runs the README's report command against this checkout's tarball, served by a local registry.
 - **Alternatives:** Score static mutants (hours for each run); back up behind the `production` reviewer (an approval every week, and a forgotten one means no backup).
 - **Consequences:** Mutation testing says nothing about code that only runs at load time (tables, regular expressions), and with a time budget a score can differ slightly between machines. The backup job is guarded by the `data-publish` branch rule alone, like publishing and retention.
+
+## ADR-028: The release gate counts CodeQL alerts, not Scorecard posture alerts
+
+- **Context:** SR-30 requires no High or Critical findings from OSV and CodeQL at release. The gate in `release-cli.yml` queried every code-scanning alert, which also includes OpenSSF Scorecard results. Scorecard's `Maintained` (repository younger than 90 days) and `Code-Review` (a solo maintainer cannot approve their own changes) are rated High and cannot be cleared, so no release could ever pass.
+- **Decision:** Filter the alert query with `tool_name=CodeQL`. The OSV step is unchanged.
+- **Alternatives:** Dismiss the Scorecard alerts by hand (hides real posture information); wait 90 days (still blocked by Code-Review).
+- **Consequences:** Scorecard results stay visible under Security and do not block releases. `Branch-Protection` is addressed by adding the branch rulesets (HUMAN_TASKS H-01).
