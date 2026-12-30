@@ -10,8 +10,6 @@
 See which of your installed Claude Code skills you actually use, what the unused ones cost in context, and how
 your setup compares with everyone else's.
 
-> Pre-release: the npm package and website are not published yet.
-
 ```sh
 npx keeprate-cli
 ```
