@@ -3,7 +3,6 @@ import type { SkillPublicStats } from '@keeprate/protocol';
 import { LEADERBOARD_NOTE, RANK_MIN_N, RANK_MIN_NETS, SHARE_COMMAND } from '../copy';
 import { leaderboard, scatter } from '../lib/data';
 import { formatDate, formatInt, formatPercent, formatUtcTime } from '../lib/format';
-import CommandBox from './CommandBox.astro';
 import ScatterChart from './ScatterChart.astro';
 import SkillLink from './SkillLink.astro';
 import Unlocking from './Unlocking.astro';
@@ -72,7 +71,7 @@ const captions = {
   rows.length === 0 ? (
     <Fragment>
       <p data-testid="empty">No skill has enough contributors for a rank yet. Help unlock one:</p>
-      <CommandBox command={SHARE_COMMAND} />
+      <div class="command"><code>{SHARE_COMMAND}</code></div>
     </Fragment>
   ) : (
     <div class="table-wrap" role="region" aria-label="Ranking table" tabindex="0">
