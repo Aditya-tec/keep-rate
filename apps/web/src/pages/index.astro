@@ -77,10 +77,10 @@ const costs = [
 ] as const;
 
 const facts = [
-  ['0', 'requests', 'Network calls made by the default command.'],
-  [formatInt(stats.skillsTracked), 'skills', 'Public skills tracked in the catalog.'],
-  [`${PUBLISH_MIN_N}`, 'people', `From ${PUBLISH_MIN_NETS} or more networks, before any keep rate is published.`],
-  ['14', 'days', 'How long a skill is installed before going unused counts against it.'],
+  ['0', 'requests', 'Network calls made by default.'],
+  [formatInt(stats.skillsTracked), 'skills', 'Public skills tracked.'],
+  [`${PUBLISH_MIN_N}`, 'people', `Needed, from ${PUBLISH_MIN_NETS} networks, to publish a number.`],
+  ['14', 'days', 'Before a new skill can count as unused.'],
 ] as const;
 const live = [
   ['Skills tracked', stats.skillsTracked, 'dot-active'],
@@ -113,28 +113,25 @@ const live = [
   <section class="hero" aria-labelledby="title">
     <img class="hero-art" src="/img/hero.webp" alt="" width="1920" height="1200" fetchpriority="high" />
     <div class="wrap hero-body">
-      <p class="chip"><span class="dot dot-pass"></span> Runs locally · open source</p>
+      <p class="chip"><span class="dot dot-pass"></span> Free · open source · runs on your computer</p>
       <h1 id="title">{TAGLINE}</h1>
-      <p class="lead">
-        See which of your Claude Code skills you actually use, and what the unused ones cost you on every
-        single turn.
-      </p>
+      <p class="lead">Find the Claude Code skills you never use, and what they cost you.</p>
       <CommandBox />
       <p class="hero-note">
-        Needs Node.js 20.11 or newer. Reads only, and the default command makes zero network requests (<code
-          >npx</code
-        > itself contacts npm to download it). Rather not install? <a href="/try/">Try it in your browser</a>.
+        Nothing is uploaded. Needs Node 20.11+; <code>npx</code> downloads it from npm. No install? <a href="/try/"
+          >Try it in your browser</a
+        >.
       </p>
     </div>
   </section>
 
-  <section class="section wrap" aria-labelledby="built">
-    <h2 class="section-title" id="built">Built for the skills you forgot you installed.</h2>
-    <p class="section-sub">Three things your skills folder won’t tell you. The names below are made up.</p>
-    <ul class="bento">
+  <section class="section wrap reveal" aria-labelledby="built">
+    <h2 class="section-title" id="built">See what you really use.</h2>
+    <p class="section-sub">Three things your skills folder can’t tell you. Example data.</p>
+    <ul class="bento" tabindex="0" aria-label="What the report shows">
       <li>
         <div class="panel">
-          <span class="panel-label">Example · last 30 days</span>
+          <span class="panel-label">Last 30 days</span>
           <ul class="rows">
             {
               rows.map(([name, label, dot, uses]) => (
@@ -150,12 +147,12 @@ const live = [
             }
           </ul>
         </div>
-        <h3>Kept or VOID</h3>
-        <p>Every installed skill, marked by whether you really used it. New ones get 14 days first.</p>
+        <h3>Used or unused</h3>
+        <p>Every skill, marked by whether you used it. New ones get 14 days first.</p>
       </li>
       <li>
         <div class="panel">
-          <span class="panel-label">Example · unused, ≈tokens per turn</span>
+          <span class="panel-label">Unused · tokens per message</span>
           <ul class="cost">
             {
               costs.map(([name, tokens], index) => (
@@ -177,12 +174,12 @@ const live = [
             }
           </ul>
         </div>
-        <h3>What the unused ones cost</h3>
-        <p>A skill’s name and description sit in context on every turn. The report estimates the tokens.</p>
+        <h3>What it costs you</h3>
+        <p>Unused skills still take up tokens in every message. The report estimates how many.</p>
       </li>
       <li>
         <div class="panel">
-          <span class="panel-label">Example · what share would send</span>
+          <span class="panel-label">What share sends</span>
           <ul class="diff">
             <li class="add">+ "id": "gh:owner/repo:skills/tidy-commits"</li>
             <li class="add">+ "u": 1, "c": 3, "e": 1</li>
@@ -193,50 +190,46 @@ const live = [
             <li class="never">- file paths, project names</li>
           </ul>
         </div>
-        <h3>See it before it leaves</h3>
+        <h3>You decide what’s shared</h3>
         <p>
-          <code>{SHARE_COMMAND}</code> prints the exact anonymous snapshot and asks. Say no and nothing is sent.
+          <code>{SHARE_COMMAND}</code> shows exactly what would be sent. Say no and nothing leaves.
         </p>
       </li>
     </ul>
   </section>
 
-  <section class="section wrap">
+  <section class="section wrap reveal">
     <div class="split">
       <div>
-        <h2 id="how">How it works</h2>
+        <h2 id="how">Three steps</h2>
         <ol class="steps">
-          <li><strong>Run it.</strong> <code>{COMMAND}</code> reads your skills and their usage on your machine.</li>
+          <li><strong>Run it</strong> <code>{COMMAND}</code> reads your skills on your computer.</li>
           <li>
-            <strong>Open your receipt.</strong> The data sits after <code>#</code> in the link, which browsers
-            never send to a server. It holds short hashes of your skill names, private ones too, so share that link
-            knowingly.
+            <strong>Open your receipt</strong> A one-page summary. Its link carries short hashes of your skill names,
+            private ones too, so share it with care.
           </li>
-          <li>
-            <strong>Contribute, if you want.</strong> <code>{SHARE_COMMAND}</code> shows the exact payload and asks
-            before sending it.
-          </li>
+          <li><strong>Share, if you want</strong> You see exactly what’s sent, then say yes or no.</li>
         </ol>
       </div>
       <div>
         <h2 class="sr-only" id="example">Your Skill Receipt</h2>
         <figure>
           <Receipt view={example} />
-          <figcaption>Your Skill Receipt. Example with fictional data.</figcaption>
+          <figcaption>Your Skill Receipt, with made-up data.</figcaption>
         </figure>
       </div>
     </div>
   </section>
 
-  <section class="section wrap" aria-labelledby="board">
+  <section class="section wrap reveal" aria-labelledby="board">
     <h2 class="section-title" id="board">
-      {top.length > 0 ? 'What people actually keep.' : 'Stars are public. Keep rate has to be earned.'}
+      {top.length > 0 ? 'What people actually keep.' : 'Stars aren’t usage.'}
     </h2>
     <p class="section-sub">
       {
         top.length > 0
           ? 'Ranked by the lower bound of a 95% confidence interval, not by popularity.'
-          : `The most-starred skills in the catalog, still waiting for enough people to share. A rank needs ${RANK_MIN_N} contributors from ${RANK_MIN_NETS} or more networks.`
+          : `Popular skills, still waiting for real data. A rank needs ${RANK_MIN_N} people from ${RANK_MIN_NETS} networks.`
       }
     </p>
     <div class="stream">
@@ -258,7 +251,7 @@ const live = [
               ))
             }
           </ul>
-          <p>Refreshed every few hours.</p>
+          <p>Updated every few hours.</p>
         </div>
         <div class="stream-main">
           {
@@ -353,7 +346,7 @@ const live = [
     <p><a href="/leaderboard/">See the full leaderboard</a></p>
   </section>
 
-  <section class="section wrap" aria-label="How KeepRate counts">
+  <section class="section wrap reveal" aria-label="How KeepRate counts">
     <ul class="metrics">
       {
         facts.map(([value, unit, text]) => (
@@ -383,33 +376,45 @@ const live = [
     )
   }
 
-  <section class="section wrap" aria-labelledby="privacy">
+  <section class="section wrap reveal" aria-labelledby="privacy">
     <div class="split">
       <div>
-        <h2 id="privacy">The privacy promise</h2>
-        <p class="muted">Written to be checked, not trusted. The code is open and the default run is offline.</p>
+        <h2 id="privacy">Private by default</h2>
         <p><a href="/privacy/">What is read, sent and stored</a></p>
       </div>
-      <PrivacyPromise />
-    </div>
-  </section>
-
-  <section class="section wrap" aria-labelledby="paranoid">
-    <h2 id="paranoid">Paranoid mode (Deno)</h2>
-    <p class="muted">Deno’s permission system limits what the CLI can touch at all. Not yet tested in CI.</p>
-    <div class="code-pair">
       <div>
-        <span class="chip"><span class="dot dot-pass" /> Local report · no network</span>
-        <pre><code>{deno.local}</code></pre>
-      </div>
-      <div>
-        <span class="chip"><span class="dot dot-active" /> Share · our two hosts only</span>
-        <pre><code>{deno.share}</code></pre>
+        <ul class="ticks">
+          <li>Nothing is sent unless you choose to share.</li>
+          <li>Never your prompts, code or file paths.</li>
+          <li>We don’t store IP addresses.</li>
+          <li>Delete your shared data any time.</li>
+        </ul>
+        <details class="fold">
+          <summary>Read the full privacy promise</summary>
+          <PrivacyPromise />
+        </details>
       </div>
     </div>
   </section>
 
-  <section class="section wrap" aria-labelledby="faq">
+  <section class="section wrap reveal" aria-label="Paranoid mode">
+    <details class="fold">
+      <summary>Extra careful? Run it locked down with Deno</summary>
+      <p class="muted">Deno’s permission system limits what the CLI can touch at all. Not yet tested in CI.</p>
+      <div class="code-pair">
+        <div>
+          <span class="chip"><span class="dot dot-pass"></span> Local report · no network</span>
+          <pre><code>{deno.local}</code></pre>
+        </div>
+        <div>
+          <span class="chip"><span class="dot dot-active"></span> Share · our two hosts only</span>
+          <pre><code>{deno.share}</code></pre>
+        </div>
+      </div>
+    </details>
+  </section>
+
+  <section class="section wrap reveal" aria-labelledby="faq">
     <div class="split">
       <div>
         <h2 id="faq">Questions</h2>
@@ -436,9 +441,9 @@ const live = [
 
   <section class="cta" aria-labelledby="start">
     <img class="hero-art" src="/img/hero.webp" alt="" width="1920" height="1200" loading="lazy" />
-    <div class="wrap">
-      <h2 id="start">Find out what you actually use.</h2>
-      <p class="lead">One command. Nothing is uploaded unless you ask.</p>
+    <div class="wrap reveal">
+      <h2 id="start">What do you actually use?</h2>
+      <p class="lead">One command. Nothing is uploaded.</p>
       <CommandBox label={`Copy ${COMMAND}`} />
     </div>
   </section>
