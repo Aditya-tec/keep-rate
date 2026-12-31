@@ -6,10 +6,10 @@ const KB = 1024;
 
 /** [label, test on the route, max JS bytes, max requests or undefined] */
 export const BUDGETS = [
-  ['/', (route) => route === '/', 10 * KB, 7],
+  ['/', (route) => route === '/', 10 * KB, 9],
   ['/r/', (route) => route === '/r/', 60 * KB, undefined],
   ['/c/', (route) => route.startsWith('/c/'), 15 * KB, undefined],
-  ['/leaderboard/', (route) => route.startsWith('/leaderboard/'), 0, 5],
+  ['/leaderboard/', (route) => route.startsWith('/leaderboard/'), 0, 7],
   ['/s/ (shell)', (route) => route === '/s/', 10 * KB, undefined],
   ['/s/<slug>/', (route) => route.startsWith('/s/') && route !== '/s/', 5 * KB, undefined],
   ['/badges/', (route) => route === '/badges/', 20 * KB, undefined],

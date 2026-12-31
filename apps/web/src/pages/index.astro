@@ -15,6 +15,9 @@ import { paranoidCommands } from '../lib/paranoid';
 import { receiptView, type ViewItem } from '../lib/receipt-view';
 import { staticSkills } from '../lib/skill-href';
 
+// "Stars lie." / "Keep rate doesn't."
+const [claim, answer] = TAGLINE.split(/(?<=\.) /);
+
 const info = siteInfo();
 const stats = siteStats();
 const board = leaderboard();
@@ -114,7 +117,7 @@ const live = [
     <img class="hero-art" src="/img/hero.webp" alt="" width="1920" height="1200" fetchpriority="high" />
     <div class="wrap hero-body">
       <p class="chip"><span class="dot dot-pass"></span> Free · open source · runs on your computer</p>
-      <h1 id="title">{TAGLINE}</h1>
+      <h1 id="title">{claim} <em>{answer}</em></h1>
       <p class="lead">Find the Claude Code skills you never use, and what they cost you.</p>
       <CommandBox />
       <p class="hero-note">
@@ -442,7 +445,7 @@ const live = [
   <section class="cta" aria-labelledby="start">
     <img class="hero-art" src="/img/hero.webp" alt="" width="1920" height="1200" loading="lazy" />
     <div class="wrap reveal">
-      <h2 id="start">What do you actually use?</h2>
+      <h2 id="start">What do you <em>actually</em> use?</h2>
       <p class="lead">One command. Nothing is uploaded.</p>
       <CommandBox label={`Copy ${COMMAND}`} />
     </div>

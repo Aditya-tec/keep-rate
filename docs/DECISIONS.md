@@ -290,3 +290,11 @@ ADR-001 to ADR-012 are the initial decisions from spec 3.2. Later ADRs record wh
 - **Context:** The owner asked for animation and a smoother feel. The landing page has a 10 KB JavaScript budget and the CSP forbids inline styles.
 - **Decision:** All motion is CSS: an entrance on load, and scroll-driven effects where the browser supports `animation-timeline`; browsers without it show everything at once. All of it sits under `prefers-reduced-motion: no-preference`. The axe checks ask for reduced motion first, so that every section is fully visible when checked: a section still waiting to fade in would otherwise be skipped as invisible. No cross-document view transitions (Firefox logs errors for them).
 - **Consequences:** No added script or requests. Motion itself is not covered by automated tests.
+
+## ADR-031: Serif headlines; request budgets 9 on `/` and 7 on `/leaderboard/`
+
+- **Status:** accepted, replaces the font choice and the two request budgets of ADR-029.
+- **Context:** The owner asked for a different font and a more considered look. Inter for headings and body text read as a default template.
+- **Decision:** Instrument Serif (regular and italic) for headlines and large numbers, Geist for text, Geist Mono for data. All self-hosted, OFL, Latin only. Budgets: 9 requests on `/` (was 7), 7 on `/leaderboard/` (was 5). The check counts every `url()` in the stylesheet, so it includes the italic on pages that never download it.
+- **Alternatives:** One family for everything (keeps the budgets, barely changes the look). A serif without its italic (one request fewer, loses the headline accent). System fonts for body text or data (fewer requests, different on every computer).
+- **Consequences:** Two more font files on a first visit, about the same bytes as before (95 KB of fonts). `font-display: optional` with preload keeps layout shift at zero.
