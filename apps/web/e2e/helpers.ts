@@ -41,6 +41,8 @@ export const test = base.extend<{ watch: Watch }>({
 export { expect };
 
 export async function expectAccessible(page: Page): Promise<void> {
+  // Check the settled page: with motion on, sections still waiting to fade in would be skipped as invisible.
+  await page.emulateMedia({ reducedMotion: 'reduce' });
   const result = await new AxeBuilder({ page })
     .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'])
     .analyze();

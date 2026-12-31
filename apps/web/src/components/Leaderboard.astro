@@ -42,6 +42,11 @@ const bars = [
   [14, 'days', 'A skill is installed this long before going unused counts against it.'],
 ] as const;
 
+// The note in two parts, word for word: its first sentence is always shown.
+const noteEnd = LEADERBOARD_NOTE.indexOf('. ') + 1;
+const noteLead = LEADERBOARD_NOTE.slice(0, noteEnd);
+const noteRest = LEADERBOARD_NOTE.slice(noteEnd + 1);
+
 const tabs = [
   ['kept', '/leaderboard/', 'Most kept'],
   ['stars', '/leaderboard/stars/', 'Most starred'],
@@ -55,7 +60,11 @@ const captions = {
 ---
 
 <p class="muted">Data as of {formatDate(data.generatedAt)} {formatUtcTime(data.generatedAt)}.</p>
-<p>{LEADERBOARD_NOTE} <a href="/methodology/">How it is computed</a>.</p>
+<p class="muted">{noteLead}</p>
+<details class="fold">
+  <summary>When is a skill published and ranked?</summary>
+  <p>{noteRest} <a href="/methodology/">How it is computed</a>.</p>
+</details>
 
 <nav aria-label="Leaderboard views">
   <ul class="tab-list">

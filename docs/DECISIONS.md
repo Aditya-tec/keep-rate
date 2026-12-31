@@ -284,3 +284,9 @@ ADR-001 to ADR-012 are the initial decisions from spec 3.2. Later ADRs record wh
 - **Decision:** Self-host one Latin variable file each of Inter and Geist Mono (SIL OFL, licence at `/licenses/fonts.txt`); nothing is loaded from another origin and the CSP is unchanged. The site is dark only. The landing artwork is our own, drawn by `apps/web/scripts/make-hero.mjs`. Budgets become 7 requests for `/` and 5 for `/leaderboard/`, and the budget check now counts fonts and images that a stylesheet pulls in, which it used to miss. JavaScript budgets are unchanged; the small-screen menu uses `<details>`, not script.
 - **Alternatives:** System fonts that only resemble the design (keeps the old budgets, loses the design); a font CDN (breaks ADR-008 and the CSP).
 - **Consequences:** A first visit downloads about 170 KB more (two fonts and one image). Characters outside Latin in skill names fall back to system fonts. OG images and badges keep their own look.
+
+## ADR-030: Motion is CSS only, and accessibility is checked on the settled page
+
+- **Context:** The owner asked for animation and a smoother feel. The landing page has a 10 KB JavaScript budget and the CSP forbids inline styles.
+- **Decision:** All motion is CSS: an entrance on load, and scroll-driven effects where the browser supports `animation-timeline`; browsers without it show everything at once. All of it sits under `prefers-reduced-motion: no-preference`. The axe checks ask for reduced motion first, so that every section is fully visible when checked: a section still waiting to fade in would otherwise be skipped as invisible. No cross-document view transitions (Firefox logs errors for them).
+- **Consequences:** No added script or requests. Motion itself is not covered by automated tests.
