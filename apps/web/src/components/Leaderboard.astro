@@ -1,5 +1,5 @@
 ---
-import type { SkillPublicStats } from '@keeprate/protocol';
+import { PUBLISH_MIN_N, PUBLISH_MIN_NETS, type SkillPublicStats } from '@keeprate/protocol';
 import { LEADERBOARD_NOTE, RANK_MIN_N, RANK_MIN_NETS, SHARE_COMMAND } from '../copy';
 import { leaderboard, scatter } from '../lib/data';
 import { formatDate, formatInt, formatPercent, formatUtcTime } from '../lib/format';
@@ -36,6 +36,12 @@ const count = (value: number | undefined) => (value === undefined ? '—' : form
 const gapText = (value: number | undefined) =>
   value === undefined ? '—' : `${value > 0 ? '+' : ''}${value}`;
 
+const bars = [
+  [PUBLISH_MIN_N, 'people', `A keep rate is published, from ${PUBLISH_MIN_NETS} or more networks.`],
+  [RANK_MIN_N, 'people', `The skill is ranked, from ${RANK_MIN_NETS} or more networks.`],
+  [14, 'days', 'A skill is installed this long before going unused counts against it.'],
+] as const;
+
 const tabs = [
   ['kept', '/leaderboard/', 'Most kept'],
   ['stars', '/leaderboard/stars/', 'Most starred'],
@@ -70,8 +76,23 @@ const captions = {
 {
   rows.length === 0 ? (
     <Fragment>
-      <p data-testid="empty">No skill has enough contributors for a rank yet. Help unlock one:</p>
-      <div class="command"><code>{SHARE_COMMAND}</code></div>
+      <div class="empty-state">
+        <p data-testid="empty">No skill has enough contributors for a rank yet. Help unlock one:</p>
+        <div class="command">
+          <code>{SHARE_COMMAND}</code>
+        </div>
+      </div>
+      <ul class="metrics metrics-3">
+        {bars.map(([value, unit, text]) => (
+          <li>
+            <span class="metric">
+              {value}
+              <small>{unit}</small>
+            </span>
+            <p>{text}</p>
+          </li>
+        ))}
+      </ul>
     </Fragment>
   ) : (
     <div class="table-wrap" role="region" aria-label="Ranking table" tabindex="0">

@@ -1,26 +1,44 @@
 ---
-import { sanitizeName } from '@keeprate/protocol';
+import { PUBLISH_MIN_N, PUBLISH_MIN_NETS, sanitizeName, type SkillPublicStats } from '@keeprate/protocol';
+import Arrow from '../components/Arrow.astro';
 import CommandBox from '../components/CommandBox.astro';
 import PrivacyPromise from '../components/PrivacyPromise.astro';
 import Receipt from '../components/Receipt.astro';
 import ScatterChart, { MIN_POINTS } from '../components/ScatterChart.astro';
 import SkillLink from '../components/SkillLink.astro';
 import Unlocking from '../components/Unlocking.astro';
-import { RANK_MIN_N, RANK_MIN_NETS, SHARE_COMMAND, TAGLINE } from '../copy';
+import { COMMAND, RANK_MIN_N, RANK_MIN_NETS, SHARE_COMMAND, TAGLINE } from '../copy';
 import Base from '../layouts/Base.astro';
 import { leaderboard, scatter, siteInfo, siteStats } from '../lib/data';
 import { formatDate, formatInt, formatPercent, formatUtcTime } from '../lib/format';
 import { paranoidCommands } from '../lib/paranoid';
 import { receiptView, type ViewItem } from '../lib/receipt-view';
+import { staticSkills } from '../lib/skill-href';
 
 const info = siteInfo();
 const stats = siteStats();
 const board = leaderboard();
 const chart = scatter();
 // Ranked skills only: a preview is a ranking.
-const top = board.mostKept.filter((skill) => skill.keepRank !== undefined).slice(0, 5);
+const top = board.mostKept.filter((skill) => skill.keepRank !== undefined).slice(0, 6);
 const closest = board.unlocking.slice(0, 3);
 const deno = paranoidCommands(info.site, info.api);
+
+// Until something is ranked: the best-starred public skills (one per repository) that still have no keep rate.
+const waiting: SkillPublicStats[] = [];
+if (top.length === 0) {
+  const repos = new Set<string>();
+  for (const skill of staticSkills().sort((a, b) => b.stars - a.stars)) {
+    if (skill.status === 'published' || repos.has(skill.repo)) continue;
+    repos.add(skill.repo);
+    waiting.push(skill);
+    if (waiting.length === 6) break;
+  }
+}
+const mostStars = Math.max(1, ...waiting.map((skill) => skill.stars));
+const share = (value: number) => Math.max(2, Math.round((value / mostStars) * 100));
+const statusText = (skill: SkillPublicStats) =>
+  skill.status === 'under_review' ? 'Under review' : skill.status === 'unlocking' ? 'Unlocking' : 'Collecting';
 
 const item = (name: string, uses: number, state: ViewItem['state'], isPrivate = false): ViewItem => ({
   name: sanitizeName(name),
@@ -29,32 +47,46 @@ const item = (name: string, uses: number, state: ViewItem['state'], isPrivate = 
   isPrivate,
 });
 // Entirely fictional skills.
+const items = [
+  item('tidy-commits', 41, 'kept'),
+  item('log-sleuth', 12, 'kept'),
+  item('chart-whisperer', 3, 'kept'),
+  item('pdf-wizard', 0, 'void'),
+  item('', 0, 'void', true),
+  item('brand-new-helper', 0, 'new'),
+];
 const example = receiptView(
-  {
-    w: 30,
-    i: 34,
-    e: 28,
-    u: 6,
-    t: 2100,
-    a: 'hoarder',
-    f: 137,
-    items: [
-      item('tidy-commits', 41, 'kept'),
-      item('log-sleuth', 12, 'kept'),
-      item('chart-whisperer', 3, 'kept'),
-      item('pdf-wizard', 0, 'void'),
-      item('', 0, 'void', true),
-      item('brand-new-helper', 0, 'new'),
-    ],
-  },
+  { w: 30, i: 34, e: 28, u: 6, t: 2100, a: 'hoarder', f: 137, items },
   new URL(info.site).host,
 );
+const rows = [
+  ['tidy-commits', 'Kept', 'pass', '×41'],
+  ['log-sleuth', 'Kept', 'pass', '×12'],
+  ['chart-whisperer', 'Kept', 'pass', '×3'],
+  ['pdf-wizard', 'Void', 'fail', '×0'],
+  ['regex-oracle', 'Void', 'fail', '×0'],
+  ['brand-new-helper', 'New', 'muted', '×0'],
+] as const;
+// Fictional too. The CLI prints this column for unused skills: estimated tokens per turn.
+const costs = [
+  ['pdf-wizard', 212],
+  ['regex-oracle', 168],
+  ['deploy-captain', 121],
+  ['meeting-notes', 86],
+  ['emoji-committer', 54],
+] as const;
 
-const counters = [
-  [stats.contributors, 'contributors'],
-  [stats.skillsTracked, 'public skills tracked'],
-  [stats.skillsPublished, 'with a published keep rate'],
-  [stats.skillsUnlocking, 'unlocking'],
+const facts = [
+  ['0', 'requests', 'Network calls made by the default command.'],
+  [formatInt(stats.skillsTracked), 'skills', 'Public skills tracked in the catalog.'],
+  [`${PUBLISH_MIN_N}`, 'people', `From ${PUBLISH_MIN_NETS} or more networks, before any keep rate is published.`],
+  ['14', 'days', 'How long a skill is installed before going unused counts against it.'],
+] as const;
+const live = [
+  ['Skills tracked', stats.skillsTracked, 'dot-active'],
+  ['Contributors', stats.contributors, 'dot-pass'],
+  ['Keep rates published', stats.skillsPublished, 'dot-fail'],
+  ['Unlocking', stats.skillsUnlocking, ''],
 ] as const;
 ---
 
@@ -62,6 +94,7 @@ const counters = [
   title="KeepRate · which Claude Code skills do you actually use?"
   description="Stars lie. Keep rate doesn’t. See which of your installed Claude Code skills you actually use and what the unused ones cost. Runs locally; nothing is uploaded by default."
   path="/"
+  landing
 >
   <script slot="head" type="application/ld+json">
     {
@@ -77,103 +110,271 @@ const counters = [
     }
   </script>
 
-  <h1>{TAGLINE}</h1>
-  <p class="lead">
-    See which of your installed Claude Code skills you actually use, what the unused ones cost in context, and
-    how your setup compares with everyone else’s.
-  </p>
-  <CommandBox />
-  <p class="small muted">
-    Needs Node.js 20.11 or newer. Runs on your machine, reads only, and the default command makes zero network
-    requests. <code>npx</code> itself contacts npm to download it.
-  </p>
+  <section class="hero" aria-labelledby="title">
+    <img class="hero-art" src="/img/hero.webp" alt="" width="1920" height="1200" fetchpriority="high" />
+    <div class="wrap hero-body">
+      <p class="chip"><span class="dot dot-pass"></span> Runs locally · open source</p>
+      <h1 id="title">{TAGLINE}</h1>
+      <p class="lead">
+        See which of your Claude Code skills you actually use, and what the unused ones cost you on every
+        single turn.
+      </p>
+      <CommandBox />
+      <p class="hero-note">
+        Needs Node.js 20.11 or newer. Reads only, and the default command makes zero network requests (<code
+          >npx</code
+        > itself contacts npm to download it). Rather not install? <a href="/try/">Try it in your browser</a>.
+      </p>
+    </div>
+  </section>
 
-  <div class="columns">
-    <section aria-labelledby="example">
-      <h2 id="example">Your Skill Receipt</h2>
-      <figure>
-        <Receipt view={example} />
-        <figcaption>Example with fictional data.</figcaption>
-      </figure>
-    </section>
+  <section class="section wrap" aria-labelledby="built">
+    <h2 class="section-title" id="built">Built for the skills you forgot you installed.</h2>
+    <p class="section-sub">Three things your skills folder won’t tell you. The names below are made up.</p>
+    <ul class="bento">
+      <li>
+        <div class="panel">
+          <span class="panel-label">Example · last 30 days</span>
+          <ul class="rows">
+            {
+              rows.map(([name, label, dot, uses]) => (
+                <li>
+                  <span>{name}</span>
+                  <span class="chip">
+                    <span class={`dot dot-${dot}`} />
+                    {label}
+                  </span>
+                  <span class="num">{uses}</span>
+                </li>
+              ))
+            }
+          </ul>
+        </div>
+        <h3>Kept or VOID</h3>
+        <p>Every installed skill, marked by whether you really used it. New ones get 14 days first.</p>
+      </li>
+      <li>
+        <div class="panel">
+          <span class="panel-label">Example · unused, ≈tokens per turn</span>
+          <ul class="cost">
+            {
+              costs.map(([name, tokens], index) => (
+                <li>
+                  <span>
+                    {name} <b>{tokens}</b>
+                  </span>
+                  <svg class="track" aria-hidden="true">
+                    <rect class="track-bg" width="100%" height="100%" rx="2" />
+                    <rect
+                      class={index === 0 ? 'track-focus' : 'track-bar'}
+                      width={`${Math.round((tokens / costs[0][1]) * 100)}%`}
+                      height="100%"
+                      rx="2"
+                    />
+                  </svg>
+                </li>
+              ))
+            }
+          </ul>
+        </div>
+        <h3>What the unused ones cost</h3>
+        <p>A skill’s name and description sit in context on every turn. The report estimates the tokens.</p>
+      </li>
+      <li>
+        <div class="panel">
+          <span class="panel-label">Example · what share would send</span>
+          <ul class="diff">
+            <li class="add">+ "id": "gh:owner/repo:skills/tidy-commits"</li>
+            <li class="add">+ "u": 1, "c": 3, "e": 1</li>
+            <li class="mod">+ "totals": {'{'} "installed": 34, "used": 6 {'}'}</li>
+            <li class="mod">+ "unmatched": 10</li>
+            <li class="never">- private skill names</li>
+            <li class="never">- prompts and transcripts</li>
+            <li class="never">- file paths, project names</li>
+          </ul>
+        </div>
+        <h3>See it before it leaves</h3>
+        <p>
+          <code>{SHARE_COMMAND}</code> prints the exact anonymous snapshot and asks. Say no and nothing is sent.
+        </p>
+      </li>
+    </ul>
+  </section>
 
-    <div>
-      <section aria-labelledby="how">
+  <section class="section wrap">
+    <div class="split">
+      <div>
         <h2 id="how">How it works</h2>
-        <ol>
-          <li><strong>Run it.</strong> It reads your skills and their usage locally and prints a report.</li>
+        <ol class="steps">
+          <li><strong>Run it.</strong> <code>{COMMAND}</code> reads your skills and their usage on your machine.</li>
           <li>
-            <strong>Open your receipt.</strong> The data sits after <code>#</code> in the link, which browsers never
-            send to a server. It holds short hashes of your skill names, private ones too, so share that link knowingly.
+            <strong>Open your receipt.</strong> The data sits after <code>#</code> in the link, which browsers
+            never send to a server. It holds short hashes of your skill names, private ones too, so share that link
+            knowingly.
           </li>
           <li>
-            <strong>Contribute, if you want.</strong> <code>{SHARE_COMMAND}</code> shows the exact anonymous payload
-            and asks before sending it.
+            <strong>Contribute, if you want.</strong> <code>{SHARE_COMMAND}</code> shows the exact payload and asks
+            before sending it.
           </li>
         </ol>
-      </section>
-
-      <section aria-labelledby="numbers">
-        <h2 id="numbers">So far</h2>
-        <ul class="cards">
-          {
-            counters.map(([value, label]) => (
-              <li class="card">
-                <span class="stat-value">{formatInt(value)}</span>
-                <span class="muted">{label}</span>
-              </li>
-            ))
-          }
-        </ul>
-        <p class="small muted">
-          As of {formatUtcTime(stats.generatedAt)} on {formatDate(stats.generatedAt)}. Refreshed every few hours.
-        </p>
-      </section>
+      </div>
+      <div>
+        <h2 class="sr-only" id="example">Your Skill Receipt</h2>
+        <figure>
+          <Receipt view={example} />
+          <figcaption>Your Skill Receipt. Example with fictional data.</figcaption>
+        </figure>
+      </div>
     </div>
-  </div>
+  </section>
 
-  <section aria-labelledby="board">
-    <h2 id="board">Leaderboard preview</h2>
-    {
-      top.length > 0 ? (
-        <table>
-          <caption>Most kept skills</caption>
-          <thead>
-            <tr>
-              <th scope="col">Skill</th>
-              <th scope="col" class="num">Keep rate</th>
-              <th scope="col" class="num">n</th>
-            </tr>
-          </thead>
-          <tbody>
-            {top.map((skill) => (
-              <tr>
-                <th scope="row">
-                  <SkillLink skill={skill} />
-                </th>
-                <td class="num">{skill.keep === undefined ? '—' : formatPercent(skill.keep)}</td>
-                <td class="num">{skill.n === undefined ? '—' : formatInt(skill.n)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      ) : (
-        <Fragment>
-          <p>
-            No skill has enough contributors for a rank yet. A rank needs {RANK_MIN_N} contributors from{' '}
-            {RANK_MIN_NETS} or more networks.
-          </p>
-          {closest.length > 0 && <Unlocking skills={closest} />}
-        </Fragment>
-      )
-    }
+  <section class="section wrap" aria-labelledby="board">
+    <h2 class="section-title" id="board">
+      {top.length > 0 ? 'What people actually keep.' : 'Stars are public. Keep rate has to be earned.'}
+    </h2>
+    <p class="section-sub">
+      {
+        top.length > 0
+          ? 'Ranked by the lower bound of a 95% confidence interval, not by popularity.'
+          : `The most-starred skills in the catalog, still waiting for enough people to share. A rank needs ${RANK_MIN_N} contributors from ${RANK_MIN_NETS} or more networks.`
+      }
+    </p>
+    <div class="stream">
+      <div class="stream-head">
+        <span class="chip"><span class="dot dot-pass" /> Live data</span>
+        <span class="chip">As of {formatUtcTime(stats.generatedAt)}</span>
+        <span class="chip">{formatDate(stats.generatedAt)}</span>
+      </div>
+      <div class="stream-body">
+        <div class="stream-side">
+          <ul>
+            {
+              live.map(([label, value, dot]) => (
+                <li>
+                  <span class={`dot ${dot}`} />
+                  {label}
+                  <strong>{formatInt(value)}</strong>
+                </li>
+              ))
+            }
+          </ul>
+          <p>Refreshed every few hours.</p>
+        </div>
+        <div class="stream-main">
+          {
+            top.length > 0 ? (
+              <table>
+                <caption>Most kept skills</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Skill</th>
+                    <th scope="col" class="col-wide">
+                      95% interval
+                    </th>
+                    <th scope="col" class="num">Keep rate</th>
+                    <th scope="col" class="num">n</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {top.map((skill, index) => (
+                    <tr>
+                      <th scope="row">
+                        <SkillLink skill={skill} />
+                      </th>
+                      <td class="col-wide">
+                        {skill.wilsonLower !== undefined && skill.wilsonUpper !== undefined && (
+                          <svg class="track" aria-hidden="true">
+                            <rect class="track-bg" width="100%" height="100%" rx="2" />
+                            <rect
+                              class={index === 0 ? 'track-focus' : 'track-bar'}
+                              x={`${skill.wilsonLower * 100}%`}
+                              width={`${(skill.wilsonUpper - skill.wilsonLower) * 100}%`}
+                              height="100%"
+                              rx="2"
+                            />
+                          </svg>
+                        )}
+                      </td>
+                      <td class="num">{skill.keep === undefined ? '—' : formatPercent(skill.keep)}</td>
+                      <td class="num">{skill.n === undefined ? '—' : formatInt(skill.n)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            ) : (
+              <table>
+                <caption>Most-starred skills without a keep rate yet</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Skill</th>
+                    <th scope="col" class="col-wide">
+                      Repository stars
+                    </th>
+                    <th scope="col" class="num">Stars</th>
+                    <th scope="col" class="num col-wide">
+                      Keep rate
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {waiting.map((skill, index) => (
+                    <tr>
+                      <th scope="row">
+                        <SkillLink skill={skill} />
+                      </th>
+                      <td class="col-wide">
+                        <svg class="track" aria-hidden="true">
+                          <rect class="track-bg" width="100%" height="100%" rx="2" />
+                          <rect
+                            class={index === 0 ? 'track-focus' : 'track-bar'}
+                            width={`${share(skill.stars)}%`}
+                            height="100%"
+                            rx="2"
+                          />
+                        </svg>
+                      </td>
+                      <td class="num">{formatInt(skill.stars)}</td>
+                      <td class="num col-wide">
+                        <span class="chip">
+                          <span class="dot" />
+                          {statusText(skill)}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )
+          }
+          {top.length === 0 && closest.length > 0 && <Unlocking skills={closest} />}
+        </div>
+      </div>
+    </div>
     <p><a href="/leaderboard/">See the full leaderboard</a></p>
+  </section>
+
+  <section class="section wrap" aria-label="How KeepRate counts">
+    <ul class="metrics">
+      {
+        facts.map(([value, unit, text]) => (
+          <li>
+            <span class="metric">
+              {value}
+              <small>{unit}</small>
+            </span>
+            <p>{text}</p>
+          </li>
+        ))
+      }
+    </ul>
   </section>
 
   {
     chart.skills.length >= MIN_POINTS && (
-      <section aria-labelledby="gap">
-        <h2 id="gap">Stars vs kept</h2>
+      <section class="section wrap" aria-labelledby="gap">
+        <h2 class="section-title" id="gap">
+          Stars vs kept
+        </h2>
         <ScatterChart data={chart} variant="teaser" />
         <p>
           <a href="/leaderboard/gap/">See the full chart, its table and the biggest gaps</a>
@@ -182,29 +383,63 @@ const counters = [
     )
   }
 
-  <section aria-labelledby="privacy">
-    <h2 id="privacy">The privacy promise</h2>
-    <PrivacyPromise />
-    <p><a href="/privacy/">What is read, sent and stored</a></p>
+  <section class="section wrap" aria-labelledby="privacy">
+    <div class="split">
+      <div>
+        <h2 id="privacy">The privacy promise</h2>
+        <p class="muted">Written to be checked, not trusted. The code is open and the default run is offline.</p>
+        <p><a href="/privacy/">What is read, sent and stored</a></p>
+      </div>
+      <PrivacyPromise />
+    </div>
   </section>
 
-  <section aria-labelledby="paranoid">
+  <section class="section wrap" aria-labelledby="paranoid">
     <h2 id="paranoid">Paranoid mode (Deno)</h2>
-    <p>Deno’s permission system limits what the CLI can touch at all. Not yet tested in CI.</p>
-    <p>Local report, zero network possible:</p>
-    <pre><code>{deno.local}</code></pre>
-    <p>Share, with the network restricted to our two hosts:</p>
-    <pre><code>{deno.share}</code></pre>
+    <p class="muted">Deno’s permission system limits what the CLI can touch at all. Not yet tested in CI.</p>
+    <div class="code-pair">
+      <div>
+        <span class="chip"><span class="dot dot-pass" /> Local report · no network</span>
+        <pre><code>{deno.local}</code></pre>
+      </div>
+      <div>
+        <span class="chip"><span class="dot dot-active" /> Share · our two hosts only</span>
+        <pre><code>{deno.share}</code></pre>
+      </div>
+    </div>
   </section>
 
-  <section aria-labelledby="faq">
-    <h2 id="faq">Questions</h2>
-    <ul>
-      <li><a href="/faq/#upload">Does it upload anything?</a></li>
-      <li><a href="/faq/#low-keep">Does a low keep rate mean a bad skill?</a></li>
-      <li><a href="/faq/#private">Why does my receipt say “PRIVATE SKILL”?</a></li>
-      <li><a href="/faq/#lost-identity">What if I lose my identity file?</a></li>
-    </ul>
-    <p><a href="/faq/">All questions</a></p>
+  <section class="section wrap" aria-labelledby="faq">
+    <div class="split">
+      <div>
+        <h2 id="faq">Questions</h2>
+        <p><a href="/faq/">All questions</a></p>
+      </div>
+      <ul class="faq-list">
+        {
+          [
+            ['upload', 'Does it upload anything?'],
+            ['low-keep', 'Does a low keep rate mean a bad skill?'],
+            ['private', 'Why does my receipt say “PRIVATE SKILL”?'],
+            ['lost-identity', 'What if I lose my identity file?'],
+          ].map(([id, question]) => (
+            <li>
+              <a href={`/faq/#${id}`}>
+                {question} <Arrow />
+              </a>
+            </li>
+          ))
+        }
+      </ul>
+    </div>
+  </section>
+
+  <section class="cta" aria-labelledby="start">
+    <img class="hero-art" src="/img/hero.webp" alt="" width="1920" height="1200" loading="lazy" />
+    <div class="wrap">
+      <h2 id="start">Find out what you actually use.</h2>
+      <p class="lead">One command. Nothing is uploaded unless you ask.</p>
+      <CommandBox label={`Copy ${COMMAND}`} />
+    </div>
   </section>
 </Base>

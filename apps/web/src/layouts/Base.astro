@@ -1,6 +1,7 @@
 ---
 import '../styles/global.css';
-import { FOOTER_DISCLAIMER, REPO_URL } from '../copy';
+import Arrow from '../components/Arrow.astro';
+import { FOOTER_DISCLAIMER, REPO_URL, TAGLINE } from '../copy';
 import { siteInfo } from '../lib/data';
 
 interface Props {
@@ -12,6 +13,8 @@ interface Props {
   ogImage?: string;
   ogImageAlt?: string;
   ogTitle?: string;
+  /** The landing page: full-width sections, header over the hero. */
+  landing?: boolean;
 }
 
 const {
@@ -21,6 +24,7 @@ const {
   ogImage = '/og/landing.png',
   ogImageAlt = 'KeepRate: stars lie, keep rate doesn’t.',
   ogTitle = title,
+  landing = false,
 } = Astro.props;
 const { site, env } = siteInfo();
 const canonical = path === undefined ? undefined : new URL(path, site).href;
@@ -33,12 +37,30 @@ const nav = [
   ['/faq/', 'FAQ'],
 ] as const;
 const footer = [
-  ['/methodology/', 'Methodology'],
-  ['/privacy/', 'Privacy'],
-  ['/security/', 'Security'],
-  ['/faq/', 'FAQ'],
-  ['/data/', 'Open data'],
-  [REPO_URL, 'GitHub'],
+  [
+    'Product',
+    [
+      ['/try/', 'Try it'],
+      ['/leaderboard/', 'Leaderboard'],
+      ['/badges/', 'Badges'],
+    ],
+  ],
+  [
+    'Project',
+    [
+      ['/methodology/', 'Methodology'],
+      ['/data/', 'Open data'],
+      [REPO_URL, 'GitHub'],
+    ],
+  ],
+  [
+    'Trust',
+    [
+      ['/privacy/', 'Privacy'],
+      ['/security/', 'Security'],
+      ['/faq/', 'FAQ'],
+    ],
+  ],
 ] as const;
 ---
 
@@ -68,11 +90,16 @@ const footer = [
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <slot name="head" />
   </head>
-  <body>
+  <body class:list={{ inner: !landing }}>
     <a class="skip-link" href="#main">Skip to content</a>
-    <header class="site-header">
-      <a class="brand" href="/">KEEPRATE</a>
-      <nav aria-label="Main">
+    <header class:list={['site-header', { 'home-header': landing }]}>
+      <a class="brand" href="/">
+        <svg viewBox="0 0 20 20" aria-hidden="true">
+          <path d="M3 2h14v16l-2.3-1.6L12.4 18 10 16.4 7.6 18l-2.3-1.6L3 18V2Zm3 4v1.6h8V6H6Zm0 3.6v1.6h5V9.6H6Z" />
+        </svg>
+        KeepRate
+      </a>
+      <nav class="nav-desktop" aria-label="Main">
         <ul class="nav-list">
           {
             nav.map(([href, label]) => (
@@ -85,23 +112,55 @@ const footer = [
           }
         </ul>
       </nav>
+      <a class="button button-primary header-cta" href={REPO_URL}>
+        GitHub <Arrow />
+      </a>
+      <details class="menu">
+        <summary>
+          <span class="sr-only">Menu</span>
+          <svg class="icon-open" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 6h14M3 10h14M3 14h14" /></svg>
+          <svg class="icon-close" viewBox="0 0 20 20" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15" /></svg>
+        </summary>
+        <nav aria-label="Mobile">
+          <ul class="nav-list">
+            {
+              [...nav, [REPO_URL, 'GitHub'] as const].map(([href, label]) => (
+                <li>
+                  <a href={href} aria-current={path === href ? 'page' : undefined}>
+                    {label}
+                  </a>
+                </li>
+              ))
+            }
+          </ul>
+        </nav>
+      </details>
     </header>
-    <main id="main" tabindex="-1">
+    <main id="main" tabindex="-1" class:list={{ landing }}>
       <slot />
     </main>
     <footer class="site-footer">
-      <p>{FOOTER_DISCLAIMER}</p>
-      <nav aria-label="Footer">
-        <ul class="footer-list">
-          {
-            footer.map(([href, label]) => (
-              <li>
-                <a href={href}>{label}</a>
-              </li>
-            ))
-          }
-        </ul>
-      </nav>
+      <div class="footer-grid">
+        <div class="footer-brand">
+          <a class="brand" href="/">KeepRate</a>
+          <p>{TAGLINE}</p>
+        </div>
+        {
+          footer.map(([heading, links]) => (
+            <nav aria-label={heading}>
+              <h2>{heading}</h2>
+              <ul class="footer-list">
+                {links.map(([href, label]) => (
+                  <li>
+                    <a href={href}>{label}</a>
+                  </li>
+                ))}
+              </ul>
+            </nav>
+          ))
+        }
+      </div>
+      <p class="disclaimer">{FOOTER_DISCLAIMER}</p>
     </footer>
   </body>
 </html>

@@ -6,10 +6,10 @@ const KB = 1024;
 
 /** [label, test on the route, max JS bytes, max requests or undefined] */
 export const BUDGETS = [
-  ['/', (route) => route === '/', 10 * KB, 6],
+  ['/', (route) => route === '/', 10 * KB, 7],
   ['/r/', (route) => route === '/r/', 60 * KB, undefined],
   ['/c/', (route) => route.startsWith('/c/'), 15 * KB, undefined],
-  ['/leaderboard/', (route) => route.startsWith('/leaderboard/'), 0, 4],
+  ['/leaderboard/', (route) => route.startsWith('/leaderboard/'), 0, 5],
   ['/s/ (shell)', (route) => route === '/s/', 10 * KB, undefined],
   ['/s/<slug>/', (route) => route.startsWith('/s/') && route !== '/s/', 5 * KB, undefined],
   ['/badges/', (route) => route === '/badges/', 20 * KB, undefined],
@@ -38,6 +38,12 @@ function scriptGraph(dist, entries) {
   return seen;
 }
 
+/** Fonts and images a stylesheet pulls in: each is a request of its own. */
+function cssAssets(dist, href) {
+  const css = readFileSync(join(dist, href.replace(/^\//, '')), 'utf8');
+  return [...css.matchAll(/url\(\s*["']?(?!data:)([^"')]+)/g)].map(([, url]) => url);
+}
+
 /** Everything the browser fetches to load the page (not counting data fetched by scripts). */
 export function measurePage(dist, htmlFile) {
   const html = readFileSync(join(dist, htmlFile), 'utf8');
@@ -49,7 +55,10 @@ export function measurePage(dist, htmlFile) {
     const url = attribute(element === 'link' ? 'href' : 'src');
     if (url === undefined) continue;
     if (element === 'script') entries.push(url.replace(/^\//, ''));
-    else if (element === 'img' || /stylesheet|icon|preload/.test(attribute('rel') ?? '')) others.add(url);
+    else if (element === 'img' || /stylesheet|icon|preload/.test(attribute('rel') ?? '')) {
+      others.add(url);
+      if (attribute('rel') === 'stylesheet') for (const asset of cssAssets(dist, url)) others.add(asset);
+    }
   }
   const scripts = scriptGraph(dist, entries);
   const bytes = [...scripts].reduce((sum, file) => sum + statSync(join(dist, file)).size, 0);

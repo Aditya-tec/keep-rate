@@ -277,3 +277,10 @@ ADR-001 to ADR-012 are the initial decisions from spec 3.2. Later ADRs record wh
 - **Decision:** Filter the alert query with `tool_name=CodeQL`. The OSV step is unchanged.
 - **Alternatives:** Dismiss the Scorecard alerts by hand (hides real posture information); wait 90 days (still blocked by Code-Review).
 - **Consequences:** Scorecard results stay visible under Security and do not block releases. `Branch-Protection` is addressed by adding the branch rulesets (HUMAN_TASKS H-01).
+
+## ADR-029: Dark design with self-hosted fonts; request budgets for `/` and `/leaderboard/`
+
+- **Context:** The owner supplied a design for the site (dark only, Inter for headings, Geist Mono for data, full-screen artwork on the landing page). Spec 9.2 says "no web fonts", ADR-008 repeats it, and spec 9.5 allows 6 requests on `/` and 4 on `/leaderboard/`.
+- **Decision:** Self-host one Latin variable file each of Inter and Geist Mono (SIL OFL, licence at `/licenses/fonts.txt`); nothing is loaded from another origin and the CSP is unchanged. The site is dark only. The landing artwork is our own, drawn by `apps/web/scripts/make-hero.mjs`. Budgets become 7 requests for `/` and 5 for `/leaderboard/`, and the budget check now counts fonts and images that a stylesheet pulls in, which it used to miss. JavaScript budgets are unchanged; the small-screen menu uses `<details>`, not script.
+- **Alternatives:** System fonts that only resemble the design (keeps the old budgets, loses the design); a font CDN (breaks ADR-008 and the CSP).
+- **Consequences:** A first visit downloads about 170 KB more (two fonts and one image). Characters outside Latin in skill names fall back to system fonts. OG images and badges keep their own look.
