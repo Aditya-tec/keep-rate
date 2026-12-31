@@ -1892,6 +1892,15 @@ main:not(.landing) .ticks li,
     }
   }
 
+  /* Fully hidden while waiting below the screen. (`rise` starts just above zero so that the hero counts as
+     painted from the first frame.) */
+  @keyframes reveal {
+    from {
+      opacity: 0;
+      transform: translateY(1.25rem);
+    }
+  }
+
   @keyframes settle {
     from {
       transform: scale(1.07);
@@ -2066,33 +2075,40 @@ main:not(.landing) .ticks li,
 
   /* Tied to scrolling. Browsers without it simply show everything. */
   @supports (animation-timeline: view()) {
+    /* Through variables, or the minifier folds the timeline into the `animation` shorthand, which browsers
+       reject: every effect below would be silently dropped. */
+    :root {
+      --on-view: view();
+      --on-page: scroll(root);
+    }
+
     .home-header::before {
       animation: solid linear both;
-      animation-timeline: scroll(root);
+      animation-timeline: var(--on-page);
       animation-range: 0 8rem;
     }
 
     .reveal {
-      animation: rise linear both;
-      animation-timeline: view();
+      animation: reveal linear both;
+      animation-timeline: var(--on-view);
       animation-range: entry 0px entry 220px;
     }
 
     .reveal .track {
       animation: wipe linear both;
-      animation-timeline: view();
+      animation-timeline: var(--on-view);
       animation-range: entry 0% cover 30%;
     }
 
     .split .receipt {
       animation: print linear both;
-      animation-timeline: view();
+      animation-timeline: var(--on-view);
       animation-range: entry 10% cover 42%;
     }
 
     .split .mark-void {
       animation: stamp linear both;
-      animation-timeline: view();
+      animation-timeline: var(--on-view);
       animation-range: entry 100% cover 46%;
     }
   }

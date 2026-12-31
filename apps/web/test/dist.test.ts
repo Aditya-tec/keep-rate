@@ -96,3 +96,15 @@ describe.skipIf(!built)('dist', () => {
     expect(checkBudgets(dist).errors).toEqual([]);
   });
 });
+
+describe.skipIf(!built)('dist styles', () => {
+  // A minifier once folded `animation-timeline` into the shorthand; browsers then drop the whole declaration.
+  it('keeps scroll timelines out of the animation shorthand', () => {
+    const css = readdirSync(join(dist, '_astro'))
+      .filter((name) => name.endsWith('.css'))
+      .map((name) => read(join('_astro', name)))
+      .join('');
+    expect(css).toContain('animation-timeline:var(--on-view)');
+    expect(css).not.toMatch(/animation:[^;}]*(view|scroll)\(/);
+  });
+});
