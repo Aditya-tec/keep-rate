@@ -1,4 +1,6 @@
 ---
+import monoFont from '@fontsource-variable/geist-mono/files/geist-mono-latin-wght-normal.woff2?url';
+import sansFont from '@fontsource-variable/inter/files/inter-latin-opsz-normal.woff2?url';
 import '../styles/global.css';
 import Arrow from '../components/Arrow.astro';
 import { FOOTER_DISCLAIMER, REPO_URL, TAGLINE } from '../copy';
@@ -88,6 +90,8 @@ const footer = [
     <meta name="twitter:image" content={image} />
     <meta name="twitter:image:alt" content={ogImageAlt} />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    {/* Fetched with the stylesheet, so text is drawn once, in its own font (no layout shift). */}
+    {[sansFont, monoFont].map((font) => <link rel="preload" href={font} as="font" type="font/woff2" crossorigin />)}
     <slot name="head" />
   </head>
   <body class:list={{ inner: !landing }}>
