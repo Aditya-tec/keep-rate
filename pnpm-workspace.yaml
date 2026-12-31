@@ -19,3 +19,5 @@ overrides:
   # both lead to versions with known advisories. Remove once Stryker depends on patched lines itself.
   "@stryker-mutator/core>minimatch": 11.0.25
   "typed-rest-client>qs": 6.16.3
+  # Four High advisories in the 8.23.1 that miniflare and puppeteer pin (development only).
+  "ws@8.23.1": 8.23.4

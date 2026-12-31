@@ -115,7 +115,7 @@ Travel) keeps it for up to 7 days, and encrypted weekly backups (when enabled) a
 
 ## The website
 
-- No analytics, cookies, third-party JavaScript or web fonts.
+- No analytics, cookies, third-party JavaScript or third-party fonts; fonts are served by the site itself.
 - A receipt link carries its data after `#`. Browsers never send that part to any server.
 - That data includes short hashes of your listed skills' names and descriptions, private ones included, so
   anyone who has the link can test a guess against them: share it knowingly. To name the public skills, the
